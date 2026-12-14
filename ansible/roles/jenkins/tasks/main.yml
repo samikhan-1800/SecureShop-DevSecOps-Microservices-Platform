@@ -154,6 +154,14 @@
     - Reload systemd
     - Restart jenkins
 
+# A crash-looping start (e.g. from an older, invalid configuration) trips
+# systemd's start limit, after which it refuses every start - even with a
+# fixed configuration. Clear that state so re-runs always get a fresh start.
+- name: Clear any previous systemd start-limit failure
+  ansible.builtin.command: systemctl reset-failed jenkins.service
+  changed_when: false
+  failed_when: false
+
 - name: Jenkins enabled
   ansible.builtin.systemd_service:
     name: jenkins

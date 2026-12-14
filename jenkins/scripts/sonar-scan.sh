@@ -22,4 +22,5 @@ docker run --rm --network host \
   -v "$REPO_ROOT:$REPO_ROOT" -w "$SVC_DIR" \
   "${SONAR_SCANNER_IMAGE:?}" \
   -Dsonar.projectBaseDir="$SVC_DIR" \
+  -Dsonar.working.directory="$SVC_DIR/.scannerwork" \
   -Dsonar.projectVersion="$VERSION"

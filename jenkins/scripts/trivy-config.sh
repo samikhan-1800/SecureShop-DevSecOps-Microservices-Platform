@@ -7,11 +7,11 @@ set -euo pipefail
 
 mkdir -p reports
 
-trivy config --format json --output reports/trivy-config.json \
+trivy config --ignorefile .trivyignore.yaml --format json --output reports/trivy-config.json \
   --skip-dirs node_modules --skip-dirs .terraform .
 
 echo "=== Trivy IaC gate: HIGH,CRITICAL ==="
-trivy config --severity HIGH,CRITICAL --exit-code 1 \
+trivy config --ignorefile .trivyignore.yaml --severity HIGH,CRITICAL --exit-code 1 \
   --skip-dirs node_modules --skip-dirs .terraform \
   --format table --output reports/trivy-config-gate.txt . \
   || { cat reports/trivy-config-gate.txt; echo "IaC misconfigurations found - failing build."; exit 1; }

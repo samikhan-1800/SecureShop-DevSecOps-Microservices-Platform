@@ -44,8 +44,7 @@ locals {
   lock_table  = "${var.project}-tf-locks"
 }
 
-#trivy:ignore:AVD-AWS-0089 Access logging for a single-user state bucket would need a second bucket; versioning + TLS-only policy are used instead.
-#trivy:ignore:AVD-AWS-0132 SSE-S3 (AES256) is sufficient for a demo project and avoids KMS key charges.
+#trivy:ignore:AWS-0089 Access logging for a single-user state bucket would need a second bucket; versioning + TLS-only policy are used instead.
 resource "aws_s3_bucket" "state" {
   bucket = local.bucket_name
 
@@ -61,6 +60,7 @@ resource "aws_s3_bucket_versioning" "state" {
   }
 }
 
+#trivy:ignore:AWS-0132 SSE-S3 (AES256) is sufficient for a demo project and avoids KMS key charges.
 resource "aws_s3_bucket_server_side_encryption_configuration" "state" {
   bucket = aws_s3_bucket.state.id
   rule {
@@ -94,8 +94,8 @@ resource "aws_s3_bucket_policy" "tls_only" {
   depends_on = [aws_s3_bucket_public_access_block.state]
 }
 
-#trivy:ignore:AVD-AWS-0024 Point-in-time recovery is unnecessary for a lock table that only holds transient lock items.
-#trivy:ignore:AVD-AWS-0025 AWS-owned key encryption is enabled; a customer-managed KMS key would add cost.
+#trivy:ignore:AWS-0024 Point-in-time recovery is unnecessary for a lock table that only holds transient lock items.
+#trivy:ignore:AWS-0025 AWS-owned key encryption is enabled; a customer-managed KMS key would add cost.
 resource "aws_dynamodb_table" "locks" {
   name         = local.lock_table
   billing_mode = "PAY_PER_REQUEST"

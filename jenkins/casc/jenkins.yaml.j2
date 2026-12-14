@@ -19,9 +19,6 @@ jenkins:
   authorizationStrategy:
     loggedInUsersCanDoAnything:
       allowAnonymousRead: false
-  crumbIssuer:
-    standard:
-      excludeClientIPFromCrumb: true
   markupFormatter: plainText
   remotingSecurity:
     enabled: true
@@ -150,8 +147,10 @@ jobs:
                   configuredByUrl(true)
                   credentialsId('github-token')
                   traits {
-                    gitHubBranchDiscovery { strategyId(1) }
-                    gitHubPullRequestDiscovery { strategyId(1) }
+                    // Branches only (strategy 3 = all branches). Pull-request
+                    // discovery would need an extra token permission
+                    // (Pull requests: read) and only main is ever deployed.
+                    gitHubBranchDiscovery { strategyId(3) }
                   }
                 }
               }

@@ -272,7 +272,7 @@ resource "aws_iam_role_policy" "sfn" {
   })
 }
 
-#trivy:ignore:AVD-AWS-0017 Execution logs contain only instance/DB ids and states; the AWS-managed key is sufficient.
+#trivy:ignore:AWS-0017 Execution logs contain only instance/DB ids and states; the AWS-managed key is sufficient.
 resource "aws_cloudwatch_log_group" "sfn" {
   name              = "/aws/vendedlogs/states/${local.name}"
   retention_in_days = 14

@@ -1,0 +1,18 @@
+# Deliberate, reviewed exceptions for the Trivy IaC gate (jenkins/scripts/trivy-config.sh).
+# Terraform exceptions live inline next to the resource (#trivy:ignore:<ID>);
+# Kubernetes manifests cannot carry inline ignores, so they are listed here.
+misconfigurations:
+  - id: KSV-0056
+    paths:
+      - "k8s/cluster/manifests/10-rbac-jenkins-deployer.yaml"
+    statement: >-
+      The deployer must create/update the Services of each microservice and the
+      storefront Ingress - that is its job. The Role is namespaced to
+      'secureshop' only and was trimmed to exactly the kinds the pipeline applies.
+  - id: KSV-0047
+    paths:
+      - "k8s/cluster/manifests/12-rbac-prometheus.yaml"
+    statement: >-
+      Prometheus runs outside the cluster and scrapes kubelet/cAdvisor through the
+      API server's nodes/proxy subresource. The ClusterRole is read-only (get/list/watch)
+      and bound to a token only Prometheus can read (0400, uid 65534).

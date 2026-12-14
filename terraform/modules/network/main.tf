@@ -37,7 +37,7 @@ locals {
 
 # --- Subnets -------------------------------------------------------------------
 
-#trivy:ignore:AVD-AWS-0164 Nodes need public IPs to pull images without a NAT gateway (~$32/month); inbound is restricted by security groups.
+#trivy:ignore:AWS-0164 Nodes need public IPs to pull images without a NAT gateway (~$32/month); inbound is restricted by security groups.
 resource "aws_subnet" "cluster" {
   count                   = length(var.cluster_subnet_cidrs)
   vpc_id                  = var.vpc_id
@@ -111,7 +111,7 @@ resource "aws_security_group" "rds" {
 
 # Tooling host ---------------------------------------------------------------------
 
-#trivy:ignore:AVD-AWS-0107 Public HTTP is the point of the tooling host (dashboards + GitHub webhook); every UI behind it requires login.
+#trivy:ignore:AWS-0107 Public HTTP is the point of the tooling host (dashboards + GitHub webhook); every UI behind it requires login.
 resource "aws_vpc_security_group_ingress_rule" "tooling_http" {
   for_each          = toset(var.web_allowed_cidrs)
   security_group_id = aws_security_group.tooling.id
@@ -135,7 +135,7 @@ resource "aws_vpc_security_group_ingress_rule" "tooling_from_cluster" {
   ip_protocol                  = "tcp"
 }
 
-#trivy:ignore:AVD-AWS-0104 Hosts must reach package mirrors, GitHub, Docker Hub and AWS APIs.
+#trivy:ignore:AWS-0104 Hosts must reach package mirrors, GitHub, Docker Hub and AWS APIs.
 resource "aws_vpc_security_group_egress_rule" "tooling_all" {
   security_group_id = aws_security_group.tooling.id
   description       = "All outbound"
@@ -173,7 +173,7 @@ resource "aws_vpc_security_group_ingress_rule" "cluster_from_tooling" {
   ip_protocol                  = "tcp"
 }
 
-#trivy:ignore:AVD-AWS-0107 This is the public storefront entry point (Nginx Ingress on the control-plane Elastic IP).
+#trivy:ignore:AWS-0107 This is the public storefront entry point (Nginx Ingress on the control-plane Elastic IP).
 resource "aws_vpc_security_group_ingress_rule" "cluster_http" {
   for_each          = toset(var.web_allowed_cidrs)
   security_group_id = aws_security_group.cluster.id
@@ -184,7 +184,7 @@ resource "aws_vpc_security_group_ingress_rule" "cluster_http" {
   ip_protocol       = "tcp"
 }
 
-#trivy:ignore:AVD-AWS-0104 Nodes pull container images and OS packages from the internet.
+#trivy:ignore:AWS-0104 Nodes pull container images and OS packages from the internet.
 resource "aws_vpc_security_group_egress_rule" "cluster_all" {
   security_group_id = aws_security_group.cluster.id
   description       = "All outbound"

@@ -20,15 +20,20 @@ metadata:
   name: jenkins-deployer
   namespace: secureshop
 rules:
+  # Exactly what the pipeline applies: Deployments, Services, HPAs, PDBs, the
+  # Ingress (platform job) and the app Secret synced from Secrets Manager.
   - apiGroups: [""]
-    resources: [services, configmaps, secrets, persistentvolumeclaims, serviceaccounts]
+    resources: [services, secrets]
     verbs: [get, list, watch, create, update, patch, delete]
   - apiGroups: [""]
-    resources: [pods, pods/log, events, endpoints]
+    resources: [pods, pods/log, events]
     verbs: [get, list, watch]
   - apiGroups: [apps]
-    resources: [deployments, deployments/scale, replicasets, statefulsets]
+    resources: [deployments]
     verbs: [get, list, watch, create, update, patch, delete]
+  - apiGroups: [apps]
+    resources: [replicasets]
+    verbs: [get, list, watch]
   - apiGroups: [autoscaling]
     resources: [horizontalpodautoscalers]
     verbs: [get, list, watch, create, update, patch, delete]
@@ -37,9 +42,6 @@ rules:
     verbs: [get, list, watch, create, update, patch, delete]
   - apiGroups: [networking.k8s.io]
     resources: [ingresses]
-    verbs: [get, list, watch, create, update, patch, delete]
-  - apiGroups: [batch]
-    resources: [jobs]
     verbs: [get, list, watch, create, update, patch, delete]
 ---
 apiVersion: rbac.authorization.k8s.io/v1

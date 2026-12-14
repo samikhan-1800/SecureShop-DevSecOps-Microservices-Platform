@@ -30,20 +30,20 @@
   ansible.builtin.command: >-
     helm upgrade --install {{ item.release }} {{ item.chart }}
     --namespace monitoring --version {{ item.version }}
-    -f {{ item.values }} --wait --timeout 10m
+    -f {{ item.values_file }} --wait --timeout 10m
   loop:
     - release: node-exporter
       chart: prometheus-community/prometheus-node-exporter
       version: "{{ chart_versions.node_exporter }}"
-      values: "{{ secureshop_opt }}/node-exporter-values.yaml"
+      values_file: "{{ secureshop_opt }}/node-exporter-values.yaml"
     - release: kube-state-metrics
       chart: prometheus-community/kube-state-metrics
       version: "{{ chart_versions.kube_state_metrics }}"
-      values: "{{ secureshop_opt }}/kube-state-metrics-values.yaml"
+      values_file: "{{ secureshop_opt }}/kube-state-metrics-values.yaml"
     - release: alloy
       chart: grafana/alloy
       version: "{{ chart_versions.alloy }}"
-      values: "{{ secureshop_opt }}/alloy-values.yaml"
+      values_file: "{{ secureshop_opt }}/alloy-values.yaml"
   loop_control:
     label: "{{ item.release }}"
   become: false

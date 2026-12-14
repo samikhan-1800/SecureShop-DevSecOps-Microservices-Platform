@@ -63,7 +63,8 @@ module "network" {
   instance_type        = var.worker_instance_type
 }
 
-#trivy:ignore:AVD-AWS-0095 SSE uses the AWS-managed SNS key (alias/aws/sns) to avoid KMS charges.
+#trivy:ignore:AWS-0095 SSE uses the AWS-managed SNS key (alias/aws/sns) to avoid KMS charges.
+#trivy:ignore:AWS-0136 Same: order e-mails are encrypted with the AWS-managed key; a customer-managed KMS key adds cost, not protection, here.
 resource "aws_sns_topic" "notifications" {
   name              = "${var.project}-notifications"
   kms_master_key_id = "alias/aws/sns"

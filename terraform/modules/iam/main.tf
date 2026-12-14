@@ -74,7 +74,7 @@ resource "aws_iam_role" "tooling_runtime" {
   max_session_duration = 3600
 }
 
-#trivy:ignore:AVD-AWS-0057 CloudWatch read APIs (GetMetricData, ListMetrics, Describe*) do not support resource-level permissions.
+#trivy:ignore:AWS-0057 CloudWatch read APIs (GetMetricData, ListMetrics, Describe*) do not support resource-level permissions.
 resource "aws_iam_role_policy" "tooling_runtime" {
   name = "tooling-runtime"
   role = aws_iam_role.tooling_runtime.id

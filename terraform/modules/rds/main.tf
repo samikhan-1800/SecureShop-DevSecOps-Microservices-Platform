@@ -21,10 +21,10 @@ resource "aws_db_subnet_group" "this" {
   subnet_ids = var.subnet_ids
 }
 
-#trivy:ignore:AVD-AWS-0077 Backups are kept for 1 day to stay inside the free tier; this is a demo database.
-#trivy:ignore:AVD-AWS-0176 IAM DB authentication is not used; credentials live in Secrets Manager.
-#trivy:ignore:AVD-AWS-0177 Deletion protection is off so `terraform destroy` can tear the demo down cleanly.
-#trivy:ignore:AVD-AWS-0133 Performance Insights is a paid feature on this instance class.
+#trivy:ignore:AWS-0077 Backups are kept for 1 day to stay inside the free tier; this is a demo database.
+#trivy:ignore:AWS-0176 IAM DB authentication is not used; credentials live in Secrets Manager.
+#trivy:ignore:AWS-0177 Deletion protection is off so `terraform destroy` can tear the demo down cleanly.
+#trivy:ignore:AWS-0133 Performance Insights is a paid feature on this instance class.
 resource "aws_db_instance" "this" {
   identifier     = "${var.project}-db"
   engine         = "postgres"
