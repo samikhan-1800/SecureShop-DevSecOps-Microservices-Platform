@@ -1,0 +1,11 @@
+# Scraped by Prometheus through the API-server service proxy:
+# /api/v1/namespaces/monitoring/services/kube-state-metrics:8080/proxy/metrics
+fullnameOverride: kube-state-metrics
+service:
+  port: 8080
+resources:
+  requests:
+    cpu: 10m
+    memory: 48Mi
+  limits:
+    memory: 128Mi

@@ -1,0 +1,55 @@
+- name: Nginx
+  ansible.builtin.apt:
+    name: nginx
+    state: present
+
+- name: Landing page directory
+  ansible.builtin.file:
+    path: /var/www/secureshop
+    state: directory
+    mode: "0755"
+
+- name: Landing page (links to every tool)
+  ansible.builtin.template:
+    src: "{{ repo_root }}/nginx/landing/index.html.j2"
+    dest: /var/www/secureshop/index.html
+    mode: "0644"
+
+- name: Prometheus has no login of its own - protect it with basic auth
+  ansible.builtin.copy:
+    dest: /etc/nginx/.htpasswd-prometheus
+    owner: root
+    group: www-data
+    mode: "0640"
+    content: "admin:{{ platform_secrets.grafana_admin_password | password_hash('sha512', 'secureshopprom') }}\n"
+  no_log: true
+
+- name: Reverse-proxy site
+  ansible.builtin.template:
+    src: "{{ repo_root }}/nginx/secureshop.conf.j2"
+    dest: /etc/nginx/sites-available/secureshop.conf
+    mode: "0644"
+  notify: Reload nginx
+
+- name: Enable site
+  ansible.builtin.file:
+    src: /etc/nginx/sites-available/secureshop.conf
+    dest: /etc/nginx/sites-enabled/secureshop.conf
+    state: link
+  notify: Reload nginx
+
+- name: Disable default site
+  ansible.builtin.file:
+    path: /etc/nginx/sites-enabled/default
+    state: absent
+  notify: Reload nginx
+
+- name: Validate configuration
+  ansible.builtin.command: nginx -t
+  changed_when: false
+
+- name: Nginx running
+  ansible.builtin.systemd_service:
+    name: nginx
+    state: started
+    enabled: true

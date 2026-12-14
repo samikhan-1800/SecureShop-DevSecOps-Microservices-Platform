@@ -1,0 +1,19 @@
+# Defaults for any container that forgets to declare resources, so one bad
+# deployment cannot starve a 2 GiB worker.
+apiVersion: v1
+kind: LimitRange
+metadata:
+  name: secureshop-defaults
+  namespace: secureshop
+spec:
+  limits:
+    - type: Container
+      default:
+        cpu: 300m
+        memory: 256Mi
+      defaultRequest:
+        cpu: 50m
+        memory: 96Mi
+      max:
+        cpu: "1"
+        memory: 512Mi

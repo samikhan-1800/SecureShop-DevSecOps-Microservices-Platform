@@ -1,0 +1,27 @@
+# Installed automatically by Ansible (jenkins-plugin-manager) - never via the UI.
+# Unpinned entries resolve to the newest version compatible with the installed
+# Jenkins LTS; the plugin manager pulls in all dependencies.
+configuration-as-code
+job-dsl
+workflow-aggregator
+pipeline-stage-view
+pipeline-graph-view
+pipeline-utility-steps
+git
+github
+github-branch-source
+credentials
+credentials-binding
+plain-credentials
+sonar
+kubernetes-cli
+junit
+htmlpublisher
+timestamper
+ws-cleanup
+build-timeout
+ansicolor
+matrix-auth
+prometheus
+slack
+mailer

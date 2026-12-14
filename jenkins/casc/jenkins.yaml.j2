@@ -1,0 +1,230 @@
+# -----------------------------------------------------------------------------
+# Jenkins Configuration as Code. Rendered by Ansible (roles/jenkins) and loaded
+# by the configuration-as-code plugin on every start. Secrets are never in this
+# file: ${readFile:...} pulls them from 0400 files Ansible wrote from AWS
+# Secrets Manager.
+# -----------------------------------------------------------------------------
+jenkins:
+  systemMessage: "SecureShop CI/CD - configured as code (jenkins/casc/jenkins.yaml.j2). Manual changes are overwritten on restart."
+  numExecutors: 2
+  mode: NORMAL
+  labelString: "built-in docker"
+  securityRealm:
+    local:
+      allowsSignup: false
+      users:
+        - id: admin
+          name: SecureShop Admin
+          password: "${readFile:{{ jenkins_home }}/casc-secrets/admin-password}"
+  authorizationStrategy:
+    loggedInUsersCanDoAnything:
+      allowAnonymousRead: false
+  crumbIssuer:
+    standard:
+      excludeClientIPFromCrumb: true
+  markupFormatter: plainText
+  remotingSecurity:
+    enabled: true
+  globalNodeProperties:
+    - envVars:
+        env:
+          - key: SECURESHOP_REGISTRY
+            value: "{{ registry_address }}"
+          - key: SECURESHOP_NAMESPACE
+            value: "{{ k8s_namespace }}"
+          - key: SECURESHOP_SECRET_ID
+            value: "{{ secret_id }}"
+          - key: CLUSTER_INGRESS_URL
+            value: "http://{{ cluster_ingress_ip }}"
+          - key: TOOLING_URL
+            value: "http://{{ tooling_public_ip }}"
+          - key: SNS_TOPIC_ARN
+            value: "{{ sns_topic_arn }}"
+          - key: AWS_REGION
+            value: "{{ aws_region }}"
+          - key: AWS_DEFAULT_REGION
+            value: "{{ aws_region }}"
+          - key: NODE_IMAGE
+            value: "{{ images.node }}"
+          - key: POSTGRES_IMAGE
+            value: "{{ images.postgres }}"
+          - key: SONAR_SCANNER_IMAGE
+            value: "{{ images.sonar_scanner }}"
+          - key: PLAYWRIGHT_IMAGE
+            value: "{{ images.playwright }}"
+          - key: EXPECTED_NODE_COUNT
+            value: "{{ expected_node_count }}"
+
+security:
+  globalJobDslSecurityConfiguration:
+    useScriptSecurity: false
+
+credentials:
+  system:
+    domainCredentials:
+      - credentials:
+          - usernamePassword:
+              scope: GLOBAL
+              id: github-token
+              description: GitHub token (clone private repo)
+              username: "{{ repo_owner }}"
+              password: "${readFile:{{ jenkins_home }}/casc-secrets/github-token}"
+          - string:
+              scope: GLOBAL
+              id: sonarqube-token
+              description: SonarQube analysis token (non-admin jenkins-ci user)
+              secret: "${readFile:{{ jenkins_home }}/casc-secrets/sonar-token}"
+          - string:
+              scope: GLOBAL
+              id: slack-webhook
+              description: Slack incoming webhook ("none" = disabled)
+              secret: "${readFile:{{ jenkins_home }}/casc-secrets/slack-webhook}"
+          - file:
+              scope: GLOBAL
+              id: kubeconfig-deployer
+              description: Namespace-scoped deployer (Role in secureshop only)
+              fileName: kubeconfig
+              secretBytes: "${readFileBase64:{{ jenkins_home }}/casc-secrets/jenkins-deployer.kubeconfig}"
+          - file:
+              scope: GLOBAL
+              id: kubeconfig-chaos
+              description: Chaos operator (cordon/drain/uncordon + read)
+              fileName: kubeconfig
+              secretBytes: "${readFileBase64:{{ jenkins_home }}/casc-secrets/chaos-operator.kubeconfig}"
+
+unclassified:
+  location:
+    url: "http://{{ tooling_public_ip }}/jenkins/"
+    adminAddress: "SecureShop Jenkins <jenkins@secureshop.invalid>"
+  sonarGlobalConfiguration:
+    buildWrapperEnabled: true
+    installations:
+      - name: sonarqube
+        serverUrl: "http://127.0.0.1:9000/sonarqube"
+        credentialsId: sonarqube-token
+  globalLibraries:
+    libraries:
+      - name: secureshop
+        defaultVersion: "{{ git_branch }}"
+        implicit: false
+        allowVersionOverride: true
+        includeInChangesets: false
+        retriever:
+          modernSCM:
+            libraryPath: "jenkins/shared-library/"
+            scm:
+              git:
+                remote: "{{ git_repo_url }}"
+                credentialsId: github-token
+  timestamper:
+    allPipelines: true
+
+# Pipelines-as-code: one multibranch job per service (each reads
+# services/<name>/Jenkinsfile), plus platform / chaos / health jobs.
+# A new service only needs its name added to `services` in group_vars.
+jobs:
+  - script: |
+      def repoUrl  = '{{ git_repo_url }}'
+      def owner    = '{{ repo_owner }}'
+      def repoName = '{{ repo_name }}'
+      def branchName = '{{ git_branch }}'
+      def services = {{ services | to_json }}
+
+      folder('secureshop') {
+        displayName('SecureShop')
+        description('All SecureShop pipelines. Generated by JCasC + Job DSL; do not edit in the UI.')
+      }
+
+      services.each { svc ->
+        multibranchPipelineJob('secureshop/' + svc) {
+          displayName(svc)
+          description('Build, scan and deploy ' + svc + ' (services/' + svc + '/Jenkinsfile)')
+          branchSources {
+            branchSource {
+              source {
+                github {
+                  id('secureshop-' + svc)
+                  repoOwner(owner)
+                  repository(repoName)
+                  repositoryUrl(repoUrl)
+                  configuredByUrl(true)
+                  credentialsId('github-token')
+                  traits {
+                    gitHubBranchDiscovery { strategyId(1) }
+                    gitHubPullRequestDiscovery { strategyId(1) }
+                  }
+                }
+              }
+            }
+          }
+          factory {
+            workflowBranchProjectFactory {
+              scriptPath('services/' + svc + '/Jenkinsfile')
+            }
+          }
+          orphanedItemStrategy {
+            discardOldItems { numToKeep(5) }
+          }
+          // Webhook is the primary trigger; this re-scan is only a safety net.
+          triggers {
+            periodicFolderTrigger { interval('1d') }
+          }
+        }
+      }
+
+      pipelineJob('secureshop/platform') {
+        description('IaC security scan (Trivy config) + shared in-cluster resources (Redis, Ingress) + health check')
+        properties {
+          pipelineTriggers { triggers { githubPush() } }
+        }
+        definition {
+          cpsScm {
+            scm {
+              git {
+                remote { url(repoUrl); credentials('github-token') }
+                branch('*/' + branchName)
+              }
+            }
+            scriptPath('jenkins/pipelines/platform.Jenkinsfile')
+            lightweight(true)
+          }
+        }
+      }
+
+      pipelineJob('secureshop/chaos-failover-demo') {
+        description('Drains a worker, proves pods reschedule and the storefront stays up, then uncordons. Runs scripts/chaos-failover-demo.sh.')
+        definition {
+          cpsScm {
+            scm {
+              git {
+                remote { url(repoUrl); credentials('github-token') }
+                branch('*/' + branchName)
+              }
+            }
+            scriptPath('jenkins/pipelines/chaos.Jenkinsfile')
+            lightweight(true)
+          }
+        }
+      }
+
+      pipelineJob('secureshop/cluster-health') {
+        description('Automated health check: nodes Ready, deployments available, storefront responding.')
+        properties {
+          pipelineTriggers { triggers { cron { spec('H/15 * * * *') } } }
+        }
+        definition {
+          cpsScm {
+            scm {
+              git {
+                remote { url(repoUrl); credentials('github-token') }
+                branch('*/' + branchName)
+              }
+            }
+            scriptPath('jenkins/pipelines/health.Jenkinsfile')
+            lightweight(true)
+          }
+        }
+      }
+
+      // First boot: deploy shared platform resources straight away.
+      queue('secureshop/platform')

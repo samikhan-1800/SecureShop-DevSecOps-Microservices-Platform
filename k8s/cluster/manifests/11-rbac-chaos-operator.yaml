@@ -1,0 +1,53 @@
+# Used only by the chaos/failover demo and the health-check job: may cordon,
+# drain and uncordon nodes and read workloads - nothing else.
+apiVersion: v1
+kind: ServiceAccount
+metadata:
+  name: chaos-operator
+  namespace: secureshop-ops
+---
+apiVersion: v1
+kind: Secret
+metadata:
+  name: chaos-operator-token
+  namespace: secureshop-ops
+  annotations:
+    kubernetes.io/service-account.name: chaos-operator
+type: kubernetes.io/service-account-token
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: ClusterRole
+metadata:
+  name: secureshop-chaos-operator
+rules:
+  - apiGroups: [""]
+    resources: [nodes]
+    verbs: [get, list, watch, patch, update]
+  - apiGroups: [""]
+    resources: [pods]
+    verbs: [get, list, watch]
+  - apiGroups: [""]
+    resources: [pods/eviction]
+    verbs: [create]
+  - apiGroups: [apps]
+    resources: [daemonsets, deployments, replicasets, statefulsets]
+    verbs: [get, list, watch]
+  - apiGroups: [policy]
+    resources: [poddisruptionbudgets]
+    verbs: [get, list, watch]
+  - apiGroups: [networking.k8s.io]
+    resources: [ingresses]
+    verbs: [get, list]
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: ClusterRoleBinding
+metadata:
+  name: secureshop-chaos-operator
+roleRef:
+  apiGroup: rbac.authorization.k8s.io
+  kind: ClusterRole
+  name: secureshop-chaos-operator
+subjects:
+  - kind: ServiceAccount
+    name: chaos-operator
+    namespace: secureshop-ops

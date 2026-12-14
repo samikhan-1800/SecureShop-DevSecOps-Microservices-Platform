@@ -1,0 +1,73 @@
+- name: Kubernetes apt key (kubectl)
+  ansible.builtin.get_url:
+    url: "https://pkgs.k8s.io/core:/stable:/v{{ k8s_version }}/deb/Release.key"
+    dest: /etc/apt/keyrings/kubernetes.asc
+    mode: "0644"
+
+- name: Kubernetes apt repository
+  ansible.builtin.apt_repository:
+    repo: "deb [signed-by=/etc/apt/keyrings/kubernetes.asc] https://pkgs.k8s.io/core:/stable:/v{{ k8s_version }}/deb/ /"
+    filename: kubernetes
+    state: present
+
+- name: kubectl
+  ansible.builtin.apt:
+    name: kubectl
+    state: present
+    update_cache: true
+
+- name: Helm
+  ansible.builtin.include_role:
+    name: helm
+
+- name: AWS CLI v2 present? (bootstrap.sh installs it before Terraform runs)
+  ansible.builtin.stat:
+    path: /usr/local/bin/aws
+  register: awscli
+
+- name: Install AWS CLI v2
+  when: not awscli.stat.exists
+  block:
+    - name: Download AWS CLI v2
+      ansible.builtin.unarchive:
+        src: https://awscli.amazonaws.com/awscli-exe-linux-x86_64.zip
+        dest: /tmp
+        remote_src: true
+    - name: Run installer
+      ansible.builtin.command: /tmp/aws/install --update
+      changed_when: true
+
+- name: Trivy cache directory (shared by Jenkins and interactive use)
+  ansible.builtin.file:
+    path: /var/cache/trivy
+    state: directory
+    mode: "0777"
+
+- name: Trivy CLI ({{ images.trivy }}, run as a pinned container)
+  ansible.builtin.copy:
+    dest: /usr/local/bin/trivy
+    mode: "0755"
+    content: |
+      #!/usr/bin/env bash
+      # Managed by Ansible. Trivy pinned to {{ images.trivy }}; runs as the
+      # calling user so reports written into Jenkins workspaces stay deletable.
+      set -euo pipefail
+      exec docker run --rm \
+        --user "$(id -u):$(id -g)" \
+        --group-add "$(stat -c %g /var/run/docker.sock)" \
+        -v /var/run/docker.sock:/var/run/docker.sock \
+        -v /var/cache/trivy:/cache \
+        -e TRIVY_CACHE_DIR=/cache \
+        -e TRIVY_NO_PROGRESS=true \
+        -v "$PWD":"$PWD" -w "$PWD" \
+        {{ images.trivy }} "$@"
+
+- name: Pre-pull pipeline images (first pipeline run is faster)
+  ansible.builtin.command: docker pull {{ item }}
+  register: pull_out
+  changed_when: "'Downloaded newer image' in pull_out.stdout"
+  loop:
+    - "{{ images.trivy }}"
+    - "{{ images.node }}"
+    - "{{ images.sonar_scanner }}"
+    - "{{ images.postgres }}"

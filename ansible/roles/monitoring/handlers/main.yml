@@ -1,0 +1,11 @@
+- name: Restart monitoring
+  community.docker.docker_compose_v2:
+    project_src: "{{ monitoring_dir }}"
+    state: restarted
+
+- name: Reload prometheus
+  ansible.builtin.uri:
+    url: http://127.0.0.1:9090/prometheus/-/reload
+    method: POST
+  # Prometheus may not be running yet on the very first run.
+  failed_when: false

@@ -1,0 +1,50 @@
+# Monitoring agents inside the cluster, installed from the tooling host with
+# the admin kubeconfig that cluster-bootstrap.yml placed in ~ubuntu/.kube.
+#  * node-exporter      (DaemonSet, every node incl. control plane)
+#  * kube-state-metrics (pod placement, replicas, HPA state)
+#  * Grafana Alloy      (DaemonSet log collector -> Loki on the tooling host)
+- name: Alloy values
+  ansible.builtin.template:
+    src: "{{ repo_root }}/monitoring/alloy/values.yaml.j2"
+    dest: "{{ secureshop_opt }}/alloy-values.yaml"
+    mode: "0644"
+
+- name: Agent Helm values
+  ansible.builtin.copy:
+    src: "{{ repo_root }}/monitoring/k8s/{{ item }}"
+    dest: "{{ secureshop_opt }}/{{ item }}"
+    mode: "0644"
+  loop:
+    - node-exporter-values.yaml
+    - kube-state-metrics-values.yaml
+
+- name: Helm repositories
+  ansible.builtin.command: helm repo add {{ item.name }} {{ item.url }} --force-update
+  loop:
+    - { name: prometheus-community, url: "https://prometheus-community.github.io/helm-charts" }
+    - { name: grafana, url: "https://grafana.github.io/helm-charts" }
+  become: false
+  changed_when: false
+
+- name: Install / upgrade agents
+  ansible.builtin.command: >-
+    helm upgrade --install {{ item.release }} {{ item.chart }}
+    --namespace monitoring --version {{ item.version }}
+    -f {{ item.values }} --wait --timeout 10m
+  loop:
+    - release: node-exporter
+      chart: prometheus-community/prometheus-node-exporter
+      version: "{{ chart_versions.node_exporter }}"
+      values: "{{ secureshop_opt }}/node-exporter-values.yaml"
+    - release: kube-state-metrics
+      chart: prometheus-community/kube-state-metrics
+      version: "{{ chart_versions.kube_state_metrics }}"
+      values: "{{ secureshop_opt }}/kube-state-metrics-values.yaml"
+    - release: alloy
+      chart: grafana/alloy
+      version: "{{ chart_versions.alloy }}"
+      values: "{{ secureshop_opt }}/alloy-values.yaml"
+  loop_control:
+    label: "{{ item.release }}"
+  become: false
+  changed_when: true

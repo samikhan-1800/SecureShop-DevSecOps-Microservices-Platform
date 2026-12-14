@@ -1,0 +1,41 @@
+# Nginx Ingress Controller pinned to the control-plane node with hostNetwork,
+# so the storefront Elastic IP (attached to that node) receives traffic on :80
+# directly - no cloud LoadBalancer ($16+/month) needed, and draining a worker
+# during the chaos demo never takes the entry point down.
+controller:
+  kind: Deployment
+  replicaCount: 1
+  hostNetwork: true
+  dnsPolicy: ClusterFirstWithHostNet
+  hostPort:
+    enabled: false
+  nodeSelector:
+    node-role.kubernetes.io/control-plane: ""
+  tolerations:
+    - key: node-role.kubernetes.io/control-plane
+      operator: Exists
+      effect: NoSchedule
+  service:
+    type: ClusterIP
+  ingressClassResource:
+    name: nginx
+    default: true
+  allowSnippetAnnotations: false
+  config:
+    server-tokens: "false"
+    use-forwarded-headers: "false"
+    hsts: "false" # no TLS certificate (no domain) - see README "Known limitations"
+    log-format-escape-json: "true"
+    log-format-upstream: '{"time":"$time_iso8601","remote_addr":"$remote_addr","request_id":"$req_id","method":"$request_method","uri":"$uri","status":$status,"bytes":$bytes_sent,"duration":$request_time,"upstream":"$upstream_addr","user_agent":"$http_user_agent"}'
+  resources:
+    requests:
+      cpu: 50m
+      memory: 96Mi
+    limits:
+      memory: 256Mi
+  admissionWebhooks:
+    patch:
+      tolerations:
+        - key: node-role.kubernetes.io/control-plane
+          operator: Exists
+          effect: NoSchedule

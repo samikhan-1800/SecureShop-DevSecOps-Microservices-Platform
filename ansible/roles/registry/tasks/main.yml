@@ -1,0 +1,32 @@
+# Private image registry. Reachable only from inside the VPC (security group
+# allows 5000 from the cluster SG only); Jenkins pushes, containerd pulls.
+- name: Registry directory
+  ansible.builtin.file:
+    path: "{{ secureshop_opt }}/registry"
+    state: directory
+    mode: "0755"
+
+- name: Registry compose file
+  ansible.builtin.copy:
+    dest: "{{ secureshop_opt }}/registry/compose.yaml"
+    mode: "0644"
+    content: |
+      name: registry
+      services:
+        registry:
+          image: {{ images.registry }}
+          restart: unless-stopped
+          ports:
+            - "5000:5000"
+          environment:
+            REGISTRY_STORAGE_DELETE_ENABLED: "true"
+          volumes:
+            - registry-data:/var/lib/registry
+      volumes:
+        registry-data: {}
+
+- name: Registry running
+  community.docker.docker_compose_v2:
+    project_src: "{{ secureshop_opt }}/registry"
+    state: present
+    pull: missing

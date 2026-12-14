@@ -1,0 +1,14 @@
+node_modules
+dist
+coverage
+reports
+tests
+k8s
+Jenkinsfile
+sonar-project.properties
+.trivyignore
+.env*
+*.md
+.scannerwork
+.next
+next-env.d.ts

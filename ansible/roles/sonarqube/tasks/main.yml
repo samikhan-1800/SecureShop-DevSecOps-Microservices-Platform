@@ -1,0 +1,240 @@
+# SonarQube (container) + its own Postgres (container). Configured entirely
+# through its Web API: admin password, a non-admin CI user with a token, a
+# project quality gate and the Jenkins webhook used by waitForQualityGate.
+- name: SonarQube directory
+  ansible.builtin.file:
+    path: "{{ sonar_dir }}"
+    state: directory
+    mode: "0755"
+
+- name: SonarQube secrets (0600)
+  ansible.builtin.copy:
+    dest: "{{ sonar_dir }}/.env"
+    mode: "0600"
+    content: |
+      SONAR_DB_PASSWORD={{ platform_secrets.sonar_db_password }}
+  no_log: true
+
+- name: SonarQube compose file
+  ansible.builtin.copy:
+    dest: "{{ sonar_dir }}/compose.yaml"
+    mode: "0644"
+    content: |
+      name: sonarqube
+      services:
+        sonarqube:
+          image: {{ images.sonarqube }}
+          restart: unless-stopped
+          depends_on: [sonar-db]
+          environment:
+            SONAR_JDBC_URL: jdbc:postgresql://sonar-db:5432/sonar
+            SONAR_JDBC_USERNAME: sonar
+            SONAR_JDBC_PASSWORD: ${SONAR_DB_PASSWORD}
+            SONAR_WEB_CONTEXT: /sonarqube
+            SONAR_WEB_JAVAOPTS: -Xmx512m -Xms128m
+            SONAR_CE_JAVAOPTS: -Xmx512m -Xms128m
+            SONAR_SEARCH_JAVAOPTS: -Xmx512m -Xms512m
+            SONAR_TELEMETRY_ENABLE: "false"
+          ports:
+            - "127.0.0.1:9000:9000"
+          extra_hosts:
+            - "host.docker.internal:host-gateway"
+          ulimits:
+            nofile: { soft: 131072, hard: 131072 }
+            nproc: 8192
+          volumes:
+            - sonarqube-data:/opt/sonarqube/data
+            - sonarqube-extensions:/opt/sonarqube/extensions
+            - sonarqube-logs:/opt/sonarqube/logs
+          mem_limit: 2g
+        sonar-db:
+          image: {{ images.postgres }}
+          restart: unless-stopped
+          environment:
+            POSTGRES_USER: sonar
+            POSTGRES_PASSWORD: ${SONAR_DB_PASSWORD}
+            POSTGRES_DB: sonar
+          volumes:
+            - sonar-db-data:/var/lib/postgresql/data
+          mem_limit: 256m
+      volumes:
+        sonarqube-data: {}
+        sonarqube-extensions: {}
+        sonarqube-logs: {}
+        sonar-db-data: {}
+
+- name: SonarQube running
+  community.docker.docker_compose_v2:
+    project_src: "{{ sonar_dir }}"
+    state: present
+    pull: missing
+
+- name: Wait until SonarQube is UP (first boot takes a few minutes)
+  ansible.builtin.uri:
+    url: "{{ sonar_url }}/api/system/status"
+    return_content: true
+  register: sonar_status
+  until: sonar_status.status == 200 and (sonar_status.json.status | default('')) == 'UP'
+  retries: 60
+  delay: 10
+
+- name: Replace the default admin/admin password (no-op once changed)
+  ansible.builtin.uri:
+    url: "{{ sonar_url }}/api/users/change_password"
+    method: POST
+    user: admin
+    password: admin
+    force_basic_auth: true
+    body_format: form-urlencoded
+    body:
+      login: admin
+      previousPassword: admin
+      password: "{{ platform_secrets.sonar_admin_password }}"
+    status_code: [204, 401]
+  no_log: true
+
+- name: Create CI user (non-admin)
+  ansible.builtin.uri:
+    url: "{{ sonar_url }}/api/users/create"
+    method: POST
+    user: admin
+    password: "{{ platform_secrets.sonar_admin_password }}"
+    force_basic_auth: true
+    body_format: form-urlencoded
+    body:
+      login: jenkins-ci
+      name: Jenkins CI
+      password: "{{ platform_secrets.sonar_ci_password }}"
+    status_code: [200, 400]
+  no_log: true
+
+- name: Grant the CI user analysis + project-provisioning permissions only
+  ansible.builtin.uri:
+    url: "{{ sonar_url }}/api/permissions/add_user"
+    method: POST
+    user: admin
+    password: "{{ platform_secrets.sonar_admin_password }}"
+    force_basic_auth: true
+    body_format: form-urlencoded
+    body:
+      login: jenkins-ci
+      permission: "{{ item }}"
+    status_code: [204]
+  loop: [scan, provisioning]
+  no_log: true
+
+- name: Revoke previous Jenkins token (rotated on every run)
+  ansible.builtin.uri:
+    url: "{{ sonar_url }}/api/user_tokens/revoke"
+    method: POST
+    user: admin
+    password: "{{ platform_secrets.sonar_admin_password }}"
+    force_basic_auth: true
+    body_format: form-urlencoded
+    body:
+      login: jenkins-ci
+      name: jenkins
+    status_code: [204, 400, 404]
+  no_log: true
+
+- name: Generate Jenkins token
+  ansible.builtin.uri:
+    url: "{{ sonar_url }}/api/user_tokens/generate"
+    method: POST
+    user: admin
+    password: "{{ platform_secrets.sonar_admin_password }}"
+    force_basic_auth: true
+    body_format: form-urlencoded
+    body:
+      login: jenkins-ci
+      name: jenkins
+    return_content: true
+  register: sonar_token_resp
+  no_log: true
+
+- name: Remember token for Jenkins (JCasC credential)
+  ansible.builtin.set_fact:
+    sonar_jenkins_token: "{{ sonar_token_resp.json.token }}"
+  no_log: true
+
+# --- Quality gate -------------------------------------------------------------
+- name: Create the SecureShop quality gate
+  ansible.builtin.uri:
+    url: "{{ sonar_url }}/api/qualitygates/create"
+    method: POST
+    user: admin
+    password: "{{ platform_secrets.sonar_admin_password }}"
+    force_basic_auth: true
+    body_format: form-urlencoded
+    body:
+      name: "{{ sonar_gate_name }}"
+    status_code: [200, 400]
+  no_log: true
+
+- name: Read the gate's current conditions
+  ansible.builtin.uri:
+    url: "{{ sonar_url }}/api/qualitygates/show?name={{ sonar_gate_name | urlencode }}"
+    user: admin
+    password: "{{ platform_secrets.sonar_admin_password }}"
+    force_basic_auth: true
+    return_content: true
+  register: sonar_gate
+  no_log: true
+
+# Metric keys differ between SonarQube's "standard" and "MQR" modes; a key the
+# server does not know is rejected (400) and simply skipped.
+- name: Gate conditions (new code)
+  ansible.builtin.uri:
+    url: "{{ sonar_url }}/api/qualitygates/create_condition"
+    method: POST
+    user: admin
+    password: "{{ platform_secrets.sonar_admin_password }}"
+    force_basic_auth: true
+    body_format: form-urlencoded
+    body:
+      gateName: "{{ sonar_gate_name }}"
+      metric: "{{ item.metric }}"
+      op: "{{ item.op }}"
+      error: "{{ item.error }}"
+    status_code: [200, 400]
+  loop: "{{ sonar_gate_conditions }}"
+  when: item.metric not in (sonar_gate.json.conditions | default([]) | map(attribute='metric') | list)
+  no_log: true
+
+- name: Make it the default gate
+  ansible.builtin.uri:
+    url: "{{ sonar_url }}/api/qualitygates/set_as_default"
+    method: POST
+    user: admin
+    password: "{{ platform_secrets.sonar_admin_password }}"
+    force_basic_auth: true
+    body_format: form-urlencoded
+    body:
+      name: "{{ sonar_gate_name }}"
+    status_code: [204]
+  no_log: true
+
+# --- Webhook back to Jenkins (waitForQualityGate) -------------------------------
+- name: Existing webhooks
+  ansible.builtin.uri:
+    url: "{{ sonar_url }}/api/webhooks/list"
+    user: admin
+    password: "{{ platform_secrets.sonar_admin_password }}"
+    force_basic_auth: true
+    return_content: true
+  register: sonar_webhooks
+  no_log: true
+
+- name: Jenkins webhook
+  ansible.builtin.uri:
+    url: "{{ sonar_url }}/api/webhooks/create"
+    method: POST
+    user: admin
+    password: "{{ platform_secrets.sonar_admin_password }}"
+    force_basic_auth: true
+    body_format: form-urlencoded
+    body:
+      name: jenkins
+      url: http://host.docker.internal:8080/jenkins/sonarqube-webhook/
+  when: "'jenkins' not in (sonar_webhooks.json.webhooks | default([]) | map(attribute='name') | list)"
+  no_log: true

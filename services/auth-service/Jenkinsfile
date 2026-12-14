@@ -1,0 +1,4 @@
+// Pipeline-as-code: the whole pipeline lives in the shared library
+// (jenkins/shared-library/vars/secureShopPipeline.groovy).
+@Library('secureshop') _
+secureShopPipeline(service: 'auth-service', dbSchema: 'auth')

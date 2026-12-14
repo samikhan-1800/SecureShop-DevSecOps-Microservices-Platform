@@ -1,0 +1,12 @@
+- name: Has this node already joined?
+  ansible.builtin.stat:
+    path: /etc/kubernetes/kubelet.conf
+  register: kubelet_conf
+
+- name: kubeadm join (command generated on the control plane in this run)
+  ansible.builtin.command: >-
+    {{ hostvars[groups['control_plane'][0]].k8s_join_command }}
+    --node-name={{ node_name }}
+  when: not kubelet_conf.stat.exists
+  changed_when: true
+  no_log: true

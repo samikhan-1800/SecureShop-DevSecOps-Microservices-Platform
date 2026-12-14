@@ -1,0 +1,139 @@
+- name: Install Helm {{ helm_version }}
+  ansible.builtin.include_role:
+    name: helm
+
+- name: Wait until all {{ expected_node_count }} nodes are Ready
+  ansible.builtin.shell: |
+    set -o pipefail
+    kubectl get nodes --no-headers | awk '$2 == "Ready"' | wc -l
+  args:
+    executable: /bin/bash
+  environment:
+    KUBECONFIG: /etc/kubernetes/admin.conf
+  register: ready_nodes
+  until: ready_nodes.stdout | int >= expected_node_count | int
+  retries: 40
+  delay: 15
+  changed_when: false
+
+- name: Label worker nodes
+  ansible.builtin.command: >-
+    kubectl label node {{ hostvars[item].node_name }} node-role.kubernetes.io/worker= --overwrite
+  loop: "{{ groups['workers'] }}"
+  environment:
+    KUBECONFIG: /etc/kubernetes/admin.conf
+  register: label_out
+  changed_when: "'labeled' in label_out.stdout and 'not labeled' not in label_out.stdout"
+
+- name: Ship cluster manifests from the repo
+  ansible.builtin.copy:
+    src: "{{ repo_root }}/k8s/cluster/"
+    dest: /opt/secureshop/k8s-cluster/
+    mode: "0644"
+
+- name: Apply namespaces, RBAC (least-privilege service accounts) and limits
+  ansible.builtin.command: kubectl apply -f /opt/secureshop/k8s-cluster/manifests/
+  environment:
+    KUBECONFIG: /etc/kubernetes/admin.conf
+  register: cluster_manifests
+  changed_when: "'created' in cluster_manifests.stdout or 'configured' in cluster_manifests.stdout"
+
+- name: Helm repositories
+  ansible.builtin.command: helm repo add {{ item.name }} {{ item.url }} --force-update
+  loop:
+    - { name: ingress-nginx, url: "https://kubernetes.github.io/ingress-nginx" }
+    - { name: metrics-server, url: "https://kubernetes-sigs.github.io/metrics-server/" }
+  environment:
+    KUBECONFIG: /etc/kubernetes/admin.conf
+  changed_when: false
+
+- name: metrics-server (required by the HorizontalPodAutoscalers)
+  ansible.builtin.command: >-
+    helm upgrade --install metrics-server metrics-server/metrics-server
+    --namespace kube-system --version {{ chart_versions.metrics_server }}
+    --set args={--kubelet-insecure-tls}
+    --wait --timeout 5m
+  environment:
+    KUBECONFIG: /etc/kubernetes/admin.conf
+  changed_when: true
+
+- name: Nginx Ingress Controller (hostNetwork on the control plane / ingress Elastic IP)
+  ansible.builtin.command: >-
+    helm upgrade --install ingress-nginx ingress-nginx/ingress-nginx
+    --namespace ingress-nginx --create-namespace
+    --version {{ chart_versions.ingress_nginx }}
+    -f /opt/secureshop/k8s-cluster/ingress-nginx-values.yaml
+    --wait --timeout 10m
+  environment:
+    KUBECONFIG: /etc/kubernetes/admin.conf
+  changed_when: true
+
+- name: Cluster CA (for scoped kubeconfigs)
+  ansible.builtin.command: >-
+    kubectl config view --raw -o jsonpath='{.clusters[0].cluster.certificate-authority-data}'
+  environment:
+    KUBECONFIG: /etc/kubernetes/admin.conf
+  register: cluster_ca
+  changed_when: false
+
+- name: Read service-account tokens
+  ansible.builtin.command: >-
+    kubectl -n {{ item.namespace }} get secret {{ item.name }}-token -o jsonpath='{.data.token}'
+  loop: "{{ scoped_accounts }}"
+  environment:
+    KUBECONFIG: /etc/kubernetes/admin.conf
+  register: sa_tokens
+  until: sa_tokens.stdout | length > 0
+  retries: 10
+  delay: 3
+  changed_when: false
+  no_log: true
+
+- name: Credentials directory on the tooling host
+  ansible.builtin.file:
+    path: "{{ item }}"
+    state: directory
+    owner: root
+    group: root
+    mode: "0755"
+  loop:
+    - "{{ secureshop_etc }}"
+    - "{{ secureshop_etc }}/kube"
+    - "{{ secureshop_etc }}/prometheus"
+  delegate_to: tooling
+
+- name: Scoped kubeconfigs on the tooling host (Jenkins deployer + chaos operator)
+  ansible.builtin.template:
+    src: sa-kubeconfig.j2
+    dest: "{{ secureshop_etc }}/kube/{{ item.item.name }}.kubeconfig"
+    owner: root
+    group: root
+    mode: "0600"
+  loop: "{{ sa_tokens.results }}"
+  when: item.item.kubeconfig
+  vars:
+    sa_name: "{{ item.item.name }}"
+    sa_namespace: "{{ item.item.namespace }}"
+    sa_token: "{{ item.stdout | b64decode }}"
+    ca_data: "{{ cluster_ca.stdout }}"
+  delegate_to: tooling
+  no_log: true
+
+- name: Prometheus scrape token (read-only ClusterRole)
+  ansible.builtin.copy:
+    content: "{{ (sa_tokens.results | selectattr('item.name', 'equalto', 'prometheus-scraper') | first).stdout | b64decode }}"
+    dest: "{{ secureshop_etc }}/prometheus/token"
+    owner: "65534"
+    group: "65534"
+    mode: "0400"
+  delegate_to: tooling
+  no_log: true
+
+- name: Cluster CA for Prometheus
+  ansible.builtin.copy:
+    content: "{{ cluster_ca.stdout | b64decode }}"
+    dest: "{{ secureshop_etc }}/prometheus/ca.crt"
+    owner: "65534"
+    group: "65534"
+    mode: "0444"
+  delegate_to: tooling

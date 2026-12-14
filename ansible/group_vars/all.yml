@@ -1,0 +1,48 @@
+# Static, version-pinned settings. Infrastructure facts (IPs, ARNs...) come
+# from inventory/group_vars/all.yml, which Terraform generates.
+
+repo_root: "{{ playbook_dir | dirname }}"
+k8s_namespace: secureshop
+pod_network_cidr: 10.244.0.0/16
+registry_port: 5000
+registry_address: "{{ tooling_private_ip }}:{{ registry_port }}"
+
+# Kubernetes add-ons
+flannel_version: v0.28.11
+helm_version: v3.22.2
+chart_versions:
+  ingress_nginx: 4.15.1
+  metrics_server: 3.14.0
+  node_exporter: 6.0.0
+  kube_state_metrics: 9.2.0
+  alloy: 1.17.0
+
+# Tooling host images
+images:
+  registry: registry:3.1.4
+  sonarqube: sonarqube:26.12.0.136340-community
+  postgres: postgres:17.12-alpine
+  prometheus: prom/prometheus:v3.17.0
+  grafana: grafana/grafana:13.4.0
+  loki: grafana/loki:3.7.11
+  node_exporter: prom/node-exporter:v1.13.1
+  trivy: aquasec/trivy:0.77.0
+  sonar_scanner: sonarsource/sonar-scanner-cli:12.5.0.4351_8.5.0
+  playwright: mcr.microsoft.com/playwright:v1.66.0-noble
+  node: node:24.24-alpine
+
+jenkins_plugin_manager_version: 2.17.0
+jenkins_home: /var/lib/jenkins
+secureshop_etc: /etc/secureshop
+secureshop_opt: /opt/secureshop
+
+# Every service that gets its own Jenkins multibranch job.
+services:
+  - api-gateway
+  - auth-service
+  - product-service
+  - cart-service
+  - order-service
+  - payment-service
+  - notification-service
+  - frontend

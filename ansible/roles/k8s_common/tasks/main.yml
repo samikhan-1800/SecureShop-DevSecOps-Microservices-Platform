@@ -1,0 +1,162 @@
+- name: Set a readable hostname
+  ansible.builtin.hostname:
+    name: "{{ node_name }}"
+
+- name: Resolve every cluster node by name
+  ansible.builtin.blockinfile:
+    path: /etc/hosts
+    marker: "# {mark} SECURESHOP CLUSTER NODES"
+    block: |
+      {% for h in groups['cluster'] %}
+      {{ hostvars[h].ansible_host }} {{ hostvars[h].node_name }}
+      {% endfor %}
+
+- name: Disable swap now
+  ansible.builtin.command: swapoff -a
+  when: ansible_swaptotal_mb | int > 0
+  changed_when: true
+
+- name: Disable swap permanently
+  ansible.builtin.replace:
+    path: /etc/fstab
+    regexp: '^([^#].*\sswap\s.*)$'
+    replace: '# \1'
+
+- name: Kernel modules required by containerd / kube-proxy
+  ansible.builtin.copy:
+    dest: /etc/modules-load.d/k8s.conf
+    content: |
+      overlay
+      br_netfilter
+    mode: "0644"
+
+- name: Load kernel modules
+  community.general.modprobe:
+    name: "{{ item }}"
+    state: present
+  loop: [overlay, br_netfilter]
+
+- name: Kernel networking parameters
+  ansible.posix.sysctl:
+    name: "{{ item.key }}"
+    value: "{{ item.value }}"
+    sysctl_file: /etc/sysctl.d/99-kubernetes.conf
+    reload: true
+  loop: "{{ sysctl | dict2items }}"
+  vars:
+    sysctl:
+      net.bridge.bridge-nf-call-iptables: 1
+      net.bridge.bridge-nf-call-ip6tables: 1
+      net.ipv4.ip_forward: 1
+
+- name: Base packages
+  ansible.builtin.apt:
+    name: [apt-transport-https, ca-certificates, curl, gpg, jq, conntrack, socat]
+    state: present
+    update_cache: true
+    cache_valid_time: 3600
+
+- name: Keyrings directory
+  ansible.builtin.file:
+    path: /etc/apt/keyrings
+    state: directory
+    mode: "0755"
+
+- name: Docker apt key (containerd.io package)
+  ansible.builtin.get_url:
+    url: https://download.docker.com/linux/ubuntu/gpg
+    dest: /etc/apt/keyrings/docker.asc
+    mode: "0644"
+
+- name: Docker apt repository
+  ansible.builtin.apt_repository:
+    repo: "deb [arch=amd64 signed-by=/etc/apt/keyrings/docker.asc] https://download.docker.com/linux/ubuntu {{ ansible_distribution_release }} stable"
+    filename: docker
+    state: present
+
+- name: Kubernetes apt key (v{{ k8s_version }})
+  ansible.builtin.get_url:
+    url: "https://pkgs.k8s.io/core:/stable:/v{{ k8s_version }}/deb/Release.key"
+    dest: /etc/apt/keyrings/kubernetes.asc
+    mode: "0644"
+
+- name: Kubernetes apt repository (pinned to one minor version)
+  ansible.builtin.apt_repository:
+    repo: "deb [signed-by=/etc/apt/keyrings/kubernetes.asc] https://pkgs.k8s.io/core:/stable:/v{{ k8s_version }}/deb/ /"
+    filename: kubernetes
+    state: present
+
+- name: Install containerd and Kubernetes packages
+  ansible.builtin.apt:
+    name: [containerd.io, kubelet, kubeadm, kubectl]
+    state: present
+    update_cache: true
+
+- name: Hold Kubernetes packages at the installed version
+  ansible.builtin.dpkg_selections:
+    name: "{{ item }}"
+    selection: hold
+  loop: [kubelet, kubeadm, kubectl]
+
+- name: Render containerd default configuration
+  ansible.builtin.command: containerd config default
+  register: containerd_default
+  changed_when: false
+
+- name: Configure containerd (systemd cgroups + per-registry host config)
+  ansible.builtin.copy:
+    dest: /etc/containerd/config.toml
+    mode: "0644"
+    content: >-
+      {{ containerd_default.stdout
+         | regex_replace('SystemdCgroup = false', 'SystemdCgroup = true')
+         | regex_replace("config_path = ''", "config_path = '/etc/containerd/certs.d'")
+         | regex_replace('config_path = ""', 'config_path = "/etc/containerd/certs.d"') }}
+  notify: Restart containerd
+
+- name: Verify containerd uses the systemd cgroup driver
+  ansible.builtin.command: grep -q 'SystemdCgroup = true' /etc/containerd/config.toml
+  changed_when: false
+
+- name: Registry host directory for the private registry on the tooling host
+  ansible.builtin.file:
+    path: "/etc/containerd/certs.d/{{ registry_address }}"
+    state: directory
+    mode: "0755"
+
+- name: Trust the private (VPC-only, HTTP) registry on the tooling host
+  ansible.builtin.copy:
+    dest: "/etc/containerd/certs.d/{{ registry_address }}/hosts.toml"
+    mode: "0644"
+    content: |
+      server = "http://{{ registry_address }}"
+
+      [host."http://{{ registry_address }}"]
+        capabilities = ["pull", "resolve"]
+        skip_verify = true
+  notify: Restart containerd
+
+- name: crictl talks to containerd
+  ansible.builtin.copy:
+    dest: /etc/crictl.yaml
+    mode: "0644"
+    content: |
+      runtime-endpoint: unix:///run/containerd/containerd.sock
+      image-endpoint: unix:///run/containerd/containerd.sock
+      timeout: 10
+
+- name: Kubelet uses the node's private IP
+  ansible.builtin.copy:
+    dest: /etc/default/kubelet
+    mode: "0644"
+    content: |
+      KUBELET_EXTRA_ARGS=--node-ip={{ ansible_host }}
+  notify: Restart kubelet
+
+- name: Flush handlers before kubeadm runs
+  ansible.builtin.meta: flush_handlers
+
+- name: Enable kubelet
+  ansible.builtin.systemd_service:
+    name: kubelet
+    enabled: true

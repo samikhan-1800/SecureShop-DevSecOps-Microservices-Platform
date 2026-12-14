@@ -1,0 +1,33 @@
+# Managed by Ansible. Data sources are provisioned as code - never added in the UI.
+apiVersion: 1
+
+datasources:
+  - name: Prometheus
+    uid: prometheus
+    type: prometheus
+    access: proxy
+    url: http://prometheus:9090/prometheus
+    isDefault: true
+    editable: false
+    jsonData:
+      timeInterval: 15s
+
+  - name: Loki
+    uid: loki
+    type: loki
+    access: proxy
+    url: http://loki:3100
+    editable: false
+    jsonData:
+      maxLines: 1000
+
+  # RDS metrics. Grafana uses the tooling host's instance role (2 IMDS hops
+  # are enabled by Terraform) and assumes the least-privilege runtime role.
+  - name: CloudWatch
+    uid: cloudwatch
+    type: cloudwatch
+    editable: false
+    jsonData:
+      authType: default
+      assumeRoleArn: {{ tooling_runtime_role_arn }}
+      defaultRegion: {{ aws_region }}

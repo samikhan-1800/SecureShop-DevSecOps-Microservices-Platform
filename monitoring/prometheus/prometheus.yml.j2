@@ -1,0 +1,123 @@
+# Managed by Ansible from monitoring/prometheus/prometheus.yml.j2.
+#
+# Prometheus runs on the tooling host, outside the cluster. Pod IPs (Flannel
+# 10.244.0.0/16) are not routable from here, so in-cluster targets are
+# discovered through the Kubernetes API and scraped THROUGH the API-server
+# proxy, authenticated with a read-only service-account token. Nothing in the
+# cluster has to be exposed for monitoring.
+
+global:
+  scrape_interval: 15s
+  evaluation_interval: 15s
+  external_labels:
+    platform: secureshop
+
+rule_files:
+  - /etc/prometheus/rules/*.yml
+
+scrape_configs:
+  - job_name: prometheus
+    metrics_path: /prometheus/metrics
+    static_configs:
+      - targets: ["localhost:9090"]
+
+  - job_name: tooling-node
+    static_configs:
+      - targets: ["host.docker.internal:9100"]
+        labels:
+          node: tooling-host
+          role: tooling
+
+  - job_name: jenkins
+    metrics_path: /jenkins/prometheus/
+    static_configs:
+      - targets: ["host.docker.internal:8080"]
+
+  # Every pod annotated prometheus.io/scrape=true in the secureshop namespace.
+  - job_name: secureshop-services
+    scheme: https
+    tls_config: &tls
+      ca_file: /etc/prometheus/k8s/ca.crt
+    authorization: &auth
+      credentials_file: /etc/prometheus/k8s/token
+    kubernetes_sd_configs:
+      - role: pod
+        api_server: https://{{ control_plane_private_ip }}:6443
+        tls_config: *tls
+        authorization: *auth
+        namespaces:
+          names: [secureshop]
+    relabel_configs:
+      - source_labels: [__meta_kubernetes_pod_annotation_prometheus_io_scrape]
+        action: keep
+        regex: "true"
+      - source_labels: [__meta_kubernetes_pod_phase]
+        action: keep
+        regex: Running
+      - target_label: __address__
+        replacement: {{ control_plane_private_ip }}:6443
+      - source_labels: [__meta_kubernetes_namespace, __meta_kubernetes_pod_name, __meta_kubernetes_pod_annotation_prometheus_io_port]
+        regex: (.+);(.+);(.+)
+        target_label: __metrics_path__
+        replacement: /api/v1/namespaces/$1/pods/$2:$3/proxy/metrics
+      - source_labels: [__meta_kubernetes_pod_label_app]
+        target_label: service
+      - source_labels: [__meta_kubernetes_pod_name]
+        target_label: pod
+      - source_labels: [__meta_kubernetes_pod_node_name]
+        target_label: node
+      - source_labels: [__meta_kubernetes_namespace]
+        target_label: namespace
+
+  # node-exporter DaemonSet uses hostNetwork, so nodes are scraped directly on
+  # :9100 (allowed from the tooling SG only).
+  - job_name: kubernetes-nodes
+    kubernetes_sd_configs:
+      - role: node
+        api_server: https://{{ control_plane_private_ip }}:6443
+        tls_config: *tls
+        authorization: *auth
+    relabel_configs:
+      - source_labels: [__meta_kubernetes_node_address_InternalIP]
+        target_label: __address__
+        replacement: $1:9100
+      - source_labels: [__meta_kubernetes_node_name]
+        target_label: node
+      - target_label: role
+        replacement: worker
+      - source_labels: [__meta_kubernetes_node_labelpresent_node_role_kubernetes_io_control_plane]
+        regex: "true"
+        replacement: control-plane
+        target_label: role
+
+  # Container CPU / memory per pod (kubelet cAdvisor via the API-server proxy).
+  - job_name: kubernetes-cadvisor
+    scheme: https
+    tls_config: *tls
+    authorization: *auth
+    kubernetes_sd_configs:
+      - role: node
+        api_server: https://{{ control_plane_private_ip }}:6443
+        tls_config: *tls
+        authorization: *auth
+    relabel_configs:
+      - target_label: __address__
+        replacement: {{ control_plane_private_ip }}:6443
+      - source_labels: [__meta_kubernetes_node_name]
+        target_label: __metrics_path__
+        replacement: /api/v1/nodes/$1/proxy/metrics/cadvisor
+      - source_labels: [__meta_kubernetes_node_name]
+        target_label: node
+    metric_relabel_configs:
+      - source_labels: [__name__]
+        regex: container_(cpu_usage_seconds_total|memory_working_set_bytes|network_receive_bytes_total|network_transmit_bytes_total)
+        action: keep
+
+  # kube-state-metrics (pod placement, deployment replicas, HPA state).
+  - job_name: kube-state-metrics
+    scheme: https
+    tls_config: *tls
+    authorization: *auth
+    metrics_path: /api/v1/namespaces/monitoring/services/kube-state-metrics:8080/proxy/metrics
+    static_configs:
+      - targets: ["{{ control_plane_private_ip }}:6443"]

@@ -1,0 +1,77 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>SecureShop · Platform control centre</title>
+  <style>
+    :root {
+      --ink: #16131c; --ink-2: #4a4453; --paper: #f5f1ea; --card: #fffdf9;
+      --line: #e3dccf; --accent: #d9482b; --accent-2: #1f6b57; --radius: 14px;
+      --serif: "Iowan Old Style", "Palatino Linotype", Palatino, Georgia, serif;
+      --sans: system-ui, -apple-system, "Segoe UI", Roboto, Ubuntu, sans-serif;
+    }
+    * { box-sizing: border-box; }
+    body { margin: 0; font-family: var(--sans); background: var(--paper); color: var(--ink); }
+    header { padding: 56px 24px 32px; max-width: 1080px; margin: 0 auto; }
+    .eyebrow { text-transform: uppercase; letter-spacing: .14em; font-size: 12px; color: var(--accent); font-weight: 700; }
+    h1 { font-family: var(--serif); font-size: clamp(34px, 5vw, 56px); line-height: 1.05; margin: 10px 0 12px; }
+    p.lead { color: var(--ink-2); max-width: 680px; font-size: 18px; line-height: 1.5; margin: 0; }
+    main { max-width: 1080px; margin: 0 auto; padding: 0 24px 64px; display: grid; gap: 18px;
+           grid-template-columns: repeat(auto-fill, minmax(240px, 1fr)); }
+    a.tile { display: block; background: var(--card); border: 1px solid var(--line); border-radius: var(--radius);
+             padding: 22px; text-decoration: none; color: inherit; transition: transform .15s ease, box-shadow .15s ease; }
+    a.tile:hover { transform: translateY(-3px); box-shadow: 0 12px 30px -18px rgba(22,19,28,.45); }
+    a.tile.primary { background: var(--ink); color: var(--paper); border-color: var(--ink); }
+    .tile h2 { margin: 0 0 6px; font-size: 20px; font-family: var(--serif); }
+    .tile p { margin: 0; font-size: 14px; line-height: 1.45; opacity: .8; }
+    .tag { display: inline-block; margin-top: 14px; font-size: 12px; font-weight: 600; color: var(--accent-2); }
+    .primary .tag { color: #ffb4a3; }
+    footer { max-width: 1080px; margin: 0 auto; padding: 0 24px 40px; color: var(--ink-2); font-size: 13px; }
+    code { background: #ece5d8; padding: 2px 6px; border-radius: 6px; }
+  </style>
+</head>
+<body>
+  <header>
+    <div class="eyebrow">SecureShop · DevSecOps platform</div>
+    <h1>Platform control centre</h1>
+    <p class="lead">Everything here was provisioned by one <code>./bootstrap.sh</code>: Terraform built the infrastructure,
+      Ansible configured every host, and Jenkins deploys each <code>git push</code> through SonarQube and Trivy gates.</p>
+  </header>
+  <main>
+    <a class="tile primary" href="http://{{ cluster_ingress_ip }}/">
+      <h2>Storefront</h2>
+      <p>The customer-facing app, served by Nginx Ingress on the Kubernetes cluster.</p>
+      <span class="tag">{{ cluster_ingress_ip }} →</span>
+    </a>
+    <a class="tile" href="http://{{ cluster_ingress_ip }}/architecture">
+      <h2>System architecture</h2>
+      <p>Live topology diagram with service health.</p>
+      <span class="tag">/architecture →</span>
+    </a>
+    <a class="tile" href="/jenkins/">
+      <h2>Jenkins</h2>
+      <p>CI/CD: lint → tests → SonarQube → Trivy → deploy → Playwright → auto-rollback.</p>
+      <span class="tag">/jenkins →</span>
+    </a>
+    <a class="tile" href="/sonarqube/">
+      <h2>SonarQube</h2>
+      <p>Static analysis and the quality gate every build must pass.</p>
+      <span class="tag">/sonarqube →</span>
+    </a>
+    <a class="tile" href="/grafana/">
+      <h2>Grafana</h2>
+      <p>Service latency & errors, pod distribution, RDS metrics and Loki logs.</p>
+      <span class="tag">/grafana →</span>
+    </a>
+    <a class="tile" href="/prometheus/">
+      <h2>Prometheus</h2>
+      <p>Raw metrics, scrape targets and alert rules.</p>
+      <span class="tag">/prometheus →</span>
+    </a>
+  </main>
+  <footer>
+    Credentials live in AWS Secrets Manager (<code>{{ secret_id }}</code>), never on this page.
+  </footer>
+</body>
+</html>

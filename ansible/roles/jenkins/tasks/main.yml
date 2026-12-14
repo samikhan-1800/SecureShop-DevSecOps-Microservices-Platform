@@ -1,0 +1,172 @@
+# Jenkins (native package) configured 100 % as code:
+#   plugins   <- jenkins/plugins.txt        (plugin-installation-manager)
+#   config    <- jenkins/casc/jenkins.yaml.j2 (Configuration-as-Code plugin)
+#   secrets   <- AWS Secrets Manager -> 0400 files read by JCasC ${readFile:}
+# The setup wizard is disabled; no UI clicking is ever required.
+- name: Java runtime
+  ansible.builtin.apt:
+    name: [openjdk-21-jre-headless, fontconfig]
+    state: present
+
+- name: Jenkins apt key
+  ansible.builtin.get_url:
+    url: https://pkg.jenkins.io/debian-stable/jenkins.io-2026.key
+    dest: /etc/apt/keyrings/jenkins-keyring.asc
+    mode: "0644"
+
+- name: Jenkins LTS repository
+  ansible.builtin.apt_repository:
+    repo: "deb [signed-by=/etc/apt/keyrings/jenkins-keyring.asc] https://pkg.jenkins.io/debian-stable binary/"
+    filename: jenkins
+    state: present
+
+- name: Install Jenkins
+  ansible.builtin.apt:
+    name: jenkins
+    state: present
+    update_cache: true
+
+- name: Jenkins may run docker
+  ansible.builtin.user:
+    name: jenkins
+    groups: docker
+    append: true
+  notify: Restart jenkins
+
+- name: Jenkins directories
+  ansible.builtin.file:
+    path: "{{ item.path }}"
+    state: directory
+    owner: jenkins
+    group: jenkins
+    mode: "{{ item.mode }}"
+  loop:
+    - { path: "{{ jenkins_home }}/casc", mode: "0750" }
+    - { path: "{{ jenkins_home }}/casc-secrets", mode: "0700" }
+    - { path: "{{ jenkins_home }}/plugins", mode: "0755" }
+    - { path: "{{ jenkins_home }}/.aws", mode: "0700" }
+    - { path: "{{ jenkins_home }}/.npm-cache", mode: "0755" }
+    - { path: "{{ jenkins_home }}/.sonar-cache", mode: "0755" }
+
+# ---- Secrets (files, not environment variables, so builds cannot `env` them) --
+- name: JCasC secret files
+  ansible.builtin.copy:
+    dest: "{{ jenkins_home }}/casc-secrets/{{ item.name }}"
+    content: "{{ item.value }}"
+    owner: jenkins
+    group: jenkins
+    mode: "0400"
+  loop:
+    - { name: admin-password, value: "{{ platform_secrets.jenkins_admin_password }}" }
+    - { name: sonar-token, value: "{{ sonar_jenkins_token }}" }
+    - { name: github-token, value: "{{ platform_secrets.github_token }}" }
+    - { name: slack-webhook, value: "{{ platform_secrets.slack_webhook_url | default('', true) or 'none' }}" }
+  loop_control:
+    label: "{{ item.name }}"
+  no_log: true
+  notify: Restart jenkins
+
+- name: Scoped kubeconfigs for Jenkins credentials
+  ansible.builtin.copy:
+    src: "{{ secureshop_etc }}/kube/{{ item }}.kubeconfig"
+    dest: "{{ jenkins_home }}/casc-secrets/{{ item }}.kubeconfig"
+    remote_src: true
+    owner: jenkins
+    group: jenkins
+    mode: "0400"
+  loop: [jenkins-deployer, chaos-operator]
+  notify: Restart jenkins
+
+- name: AWS profile - Jenkins assumes the least-privilege runtime role
+  ansible.builtin.copy:
+    dest: "{{ jenkins_home }}/.aws/config"
+    owner: jenkins
+    group: jenkins
+    mode: "0600"
+    content: |
+      [default]
+      region = {{ aws_region }}
+      role_arn = {{ tooling_runtime_role_arn }}
+      credential_source = Ec2InstanceMetadata
+
+# ---- Plugins ------------------------------------------------------------------
+- name: Plugin installation manager {{ jenkins_plugin_manager_version }}
+  ansible.builtin.get_url:
+    url: "https://github.com/jenkinsci/plugin-installation-manager-tool/releases/download/{{ jenkins_plugin_manager_version }}/jenkins-plugin-manager-{{ jenkins_plugin_manager_version }}.jar"
+    dest: /opt/jenkins-plugin-manager.jar
+    mode: "0644"
+
+- name: plugins.txt
+  ansible.builtin.copy:
+    src: "{{ repo_root }}/jenkins/plugins.txt"
+    dest: "{{ jenkins_home }}/plugins.txt"
+    owner: jenkins
+    group: jenkins
+    mode: "0644"
+  register: plugins_txt
+
+- name: Are plugins installed?
+  ansible.builtin.find:
+    paths: "{{ jenkins_home }}/plugins"
+    patterns: "configuration-as-code.jpi"
+  register: casc_plugin
+
+- name: Install / update plugins (only when plugins.txt changed)
+  ansible.builtin.command: >-
+    java -jar /opt/jenkins-plugin-manager.jar
+    --war /usr/share/java/jenkins.war
+    --plugin-file {{ jenkins_home }}/plugins.txt
+    --plugin-download-directory {{ jenkins_home }}/plugins
+  become: true
+  become_user: jenkins
+  when: plugins_txt is changed or casc_plugin.matched == 0
+  changed_when: true
+  notify: Restart jenkins
+
+# ---- Configuration as Code -----------------------------------------------------
+- name: JCasC configuration
+  ansible.builtin.template:
+    src: "{{ repo_root }}/jenkins/casc/jenkins.yaml.j2"
+    dest: "{{ jenkins_home }}/casc/jenkins.yaml"
+    owner: jenkins
+    group: jenkins
+    mode: "0640"
+  notify: Restart jenkins
+
+- name: Override directory exists
+  ansible.builtin.file:
+    path: /etc/systemd/system/jenkins.service.d
+    state: directory
+    mode: "0755"
+
+- name: systemd override (prefix, JCasC path, no setup wizard)
+  ansible.builtin.copy:
+    dest: /etc/systemd/system/jenkins.service.d/override.conf
+    mode: "0644"
+    content: |
+      [Service]
+      Environment="JENKINS_PREFIX=/jenkins"
+      Environment="JENKINS_PORT=8080"
+      Environment="CASC_JENKINS_CONFIG={{ jenkins_home }}/casc/jenkins.yaml"
+      Environment="JAVA_OPTS=-Djava.awt.headless=true -Djenkins.install.runSetupWizard=false -Xms256m -Xmx1024m -XX:+UseG1GC"
+      TimeoutStartSec=600
+  notify:
+    - Reload systemd
+    - Restart jenkins
+
+- name: Jenkins enabled
+  ansible.builtin.systemd_service:
+    name: jenkins
+    enabled: true
+    state: started
+
+- name: Apply configuration changes
+  ansible.builtin.meta: flush_handlers
+
+- name: Wait for Jenkins to come up with JCasC applied
+  ansible.builtin.uri:
+    url: http://127.0.0.1:8080/jenkins/login
+  register: jenkins_up
+  until: jenkins_up.status == 200
+  retries: 60
+  delay: 10

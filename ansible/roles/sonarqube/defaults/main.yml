@@ -1,0 +1,17 @@
+sonar_dir: "{{ secureshop_opt }}/sonarqube"
+sonar_url: http://127.0.0.1:9000/sonarqube
+sonar_gate_name: SecureShop Gate
+
+# Fails the pipeline when NEW code (since the previous analysis):
+#  - introduces a vulnerability/bug worse than rating A,
+#  - is less than 60 % covered by unit tests,
+#  - duplicates more than 5 % of its lines.
+sonar_gate_conditions:
+  # Standard-experience keys
+  - { metric: new_security_rating, op: GT, error: "1" }
+  - { metric: new_reliability_rating, op: GT, error: "1" }
+  # MQR-mode keys (SonarQube 2025+); unknown keys are skipped
+  - { metric: new_software_quality_security_rating, op: GT, error: "1" }
+  - { metric: new_software_quality_reliability_rating, op: GT, error: "1" }
+  - { metric: new_coverage, op: LT, error: "60" }
+  - { metric: new_duplicated_lines_density, op: GT, error: "5" }

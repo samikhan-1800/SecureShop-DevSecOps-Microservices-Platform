@@ -1,0 +1,41 @@
+# -----------------------------------------------------------------------------
+# cluster-bootstrap.yml - builds the kubeadm cluster end-to-end, idempotently.
+# Invoked automatically by Terraform (terraform/ansible.tf). Safe to re-run:
+# init/join are skipped on nodes that are already part of the cluster.
+# -----------------------------------------------------------------------------
+
+- name: Wait for cluster nodes to accept SSH
+  hosts: cluster
+  gather_facts: false
+  tasks:
+    - name: Wait for connection (fresh instances can take a minute)
+      ansible.builtin.wait_for_connection:
+        timeout: 600
+    - name: Wait for cloud-init to finish (it holds the apt lock on first boot)
+      ansible.builtin.command: cloud-init status --wait
+      changed_when: false
+      become: true
+
+- name: Kubernetes prerequisites on every node
+  hosts: cluster
+  become: true
+  roles:
+    - k8s_common
+
+- name: Initialise the control plane
+  hosts: control_plane
+  become: true
+  roles:
+    - k8s_control_plane
+
+- name: Join worker nodes
+  hosts: workers
+  become: true
+  roles:
+    - k8s_worker
+
+- name: Cluster add-ons, RBAC and credentials for the tooling host
+  hosts: control_plane
+  become: true
+  roles:
+    - k8s_addons

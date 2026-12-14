@@ -1,0 +1,70 @@
+groups:
+  - name: secureshop-recording
+    rules:
+      - record: service:http_requests:rate5m
+        expr: sum by (service) (rate(http_request_duration_seconds_count[5m]))
+      - record: service:http_errors:ratio5m
+        expr: |
+          sum by (service) (rate(http_request_duration_seconds_count{status_code=~"5.."}[5m]))
+          /
+          clamp_min(sum by (service) (rate(http_request_duration_seconds_count[5m])), 1e-9)
+      - record: service:http_latency_seconds:p95_5m
+        expr: histogram_quantile(0.95, sum by (service, le) (rate(http_request_duration_seconds_bucket[5m])))
+
+  - name: secureshop-alerts
+    rules:
+      - alert: ServiceDown
+        expr: up{job="secureshop-services"} == 0
+        for: 2m
+        labels:
+          severity: critical
+        annotations:
+          summary: "{{ $labels.pod }} ({{ $labels.service }}) is not responding to scrapes"
+
+      - alert: HighErrorRate
+        expr: service:http_errors:ratio5m > 0.05
+        for: 5m
+        labels:
+          severity: warning
+        annotations:
+          summary: "{{ $labels.service }} 5xx ratio is {{ $value | humanizePercentage }}"
+
+      - alert: SlowResponses
+        expr: service:http_latency_seconds:p95_5m > 1
+        for: 10m
+        labels:
+          severity: warning
+        annotations:
+          summary: "{{ $labels.service }} p95 latency is {{ $value | humanizeDuration }}"
+
+      - alert: NodeDown
+        expr: up{job="kubernetes-nodes"} == 0
+        for: 2m
+        labels:
+          severity: critical
+        annotations:
+          summary: "Node {{ $labels.node }} is unreachable"
+
+      - alert: NodeMemoryPressure
+        expr: (1 - node_memory_MemAvailable_bytes / node_memory_MemTotal_bytes) > 0.9
+        for: 10m
+        labels:
+          severity: warning
+        annotations:
+          summary: "{{ $labels.node }} memory usage above 90%"
+
+      - alert: DiskAlmostFull
+        expr: (1 - node_filesystem_avail_bytes{mountpoint=~"/|/host"} / node_filesystem_size_bytes{mountpoint=~"/|/host"}) > 0.85
+        for: 15m
+        labels:
+          severity: warning
+        annotations:
+          summary: "{{ $labels.node }} disk above 85%"
+
+      - alert: DeploymentReplicasMismatch
+        expr: kube_deployment_status_replicas_available{namespace="secureshop"} < kube_deployment_spec_replicas{namespace="secureshop"}
+        for: 10m
+        labels:
+          severity: warning
+        annotations:
+          summary: "{{ $labels.deployment }} has fewer available replicas than desired"

@@ -1,0 +1,51 @@
+- name: Base packages
+  ansible.builtin.apt:
+    name: [ca-certificates, curl, gnupg, jq, unzip, git, python3-pip, apache2-utils, fontconfig]
+    state: present
+    update_cache: true
+    cache_valid_time: 3600
+
+# 8 GiB RAM hosts Jenkins + SonarQube + monitoring + Docker builds; a swap
+# file absorbs build peaks instead of the OOM killer.
+- name: Swap file
+  ansible.builtin.command: >-
+    bash -c 'fallocate -l {{ swap_size }} /swapfile && chmod 600 /swapfile && mkswap /swapfile'
+  args:
+    creates: /swapfile
+
+- name: Swap in fstab
+  ansible.posix.mount:
+    name: none
+    src: /swapfile
+    fstype: swap
+    opts: sw
+    state: present
+
+- name: Activate swap
+  ansible.builtin.command: swapon -a
+  when: ansible_swaptotal_mb | int == 0
+  changed_when: true
+
+- name: Kernel settings (SonarQube's Elasticsearch + low swappiness)
+  ansible.posix.sysctl:
+    name: "{{ item.key }}"
+    value: "{{ item.value }}"
+    sysctl_file: /etc/sysctl.d/99-secureshop.conf
+    reload: true
+  loop: "{{ sysctls | dict2items }}"
+  vars:
+    sysctls:
+      vm.max_map_count: 524288
+      fs.file-max: 131072
+      vm.swappiness: 10
+
+- name: SecureShop directories
+  ansible.builtin.file:
+    path: "{{ item }}"
+    state: directory
+    owner: root
+    group: root
+    mode: "0755"
+  loop:
+    - "{{ secureshop_etc }}"
+    - "{{ secureshop_opt }}"

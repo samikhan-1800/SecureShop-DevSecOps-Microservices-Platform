@@ -1,0 +1,64 @@
+- name: Keyrings directory
+  ansible.builtin.file:
+    path: /etc/apt/keyrings
+    state: directory
+    mode: "0755"
+
+- name: Docker apt key
+  ansible.builtin.get_url:
+    url: https://download.docker.com/linux/ubuntu/gpg
+    dest: /etc/apt/keyrings/docker.asc
+    mode: "0644"
+
+- name: Docker apt repository
+  ansible.builtin.apt_repository:
+    repo: "deb [arch=amd64 signed-by=/etc/apt/keyrings/docker.asc] https://download.docker.com/linux/ubuntu {{ ansible_distribution_release }} stable"
+    filename: docker
+    state: present
+
+- name: Docker Engine + Compose plugin
+  ansible.builtin.apt:
+    name: [docker-ce, docker-ce-cli, containerd.io, docker-buildx-plugin, docker-compose-plugin]
+    state: present
+    update_cache: true
+
+- name: Docker daemon config (log rotation, private registry over the VPC)
+  ansible.builtin.copy:
+    dest: /etc/docker/daemon.json
+    mode: "0644"
+    content: "{{ docker_daemon | to_nice_json }}\n"
+  vars:
+    docker_daemon:
+      log-driver: json-file
+      log-opts:
+        max-size: 10m
+        max-file: "3"
+      insecure-registries:
+        - "{{ registry_address }}"
+      live-restore: true
+  notify: Restart docker
+
+- name: ubuntu user may use docker
+  ansible.builtin.user:
+    name: ubuntu
+    groups: docker
+    append: true
+
+- name: Docker running
+  ansible.builtin.systemd_service:
+    name: docker
+    state: started
+    enabled: true
+
+- name: Apply daemon config now
+  ansible.builtin.meta: flush_handlers
+
+# Disk is only 30 GB: prune unused images/build cache nightly.
+- name: Nightly Docker cleanup
+  ansible.builtin.cron:
+    name: secureshop-docker-prune
+    cron_file: secureshop-docker-prune
+    user: root
+    minute: "30"
+    hour: "3"
+    job: "docker image prune -af --filter 'until=48h' >/dev/null 2>&1; docker builder prune -af --filter 'until=48h' >/dev/null 2>&1"

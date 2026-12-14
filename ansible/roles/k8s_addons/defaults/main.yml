@@ -1,0 +1,4 @@
+scoped_accounts:
+  - { name: jenkins-deployer, namespace: secureshop, kubeconfig: true }
+  - { name: chaos-operator, namespace: secureshop-ops, kubeconfig: true }
+  - { name: prometheus-scraper, namespace: monitoring, kubeconfig: false }

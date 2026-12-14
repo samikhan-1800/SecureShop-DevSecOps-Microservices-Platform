@@ -1,0 +1,36 @@
+# -----------------------------------------------------------------------------
+# tooling-host-setup.yml - turns the tooling host into the DevSecOps control
+# centre: private registry, SonarQube, Jenkins (JCasC), Prometheus, Grafana,
+# Loki, Nginx, plus the in-cluster monitoring agents. Invoked automatically by
+# Terraform after cluster-bootstrap.yml. Idempotent.
+# -----------------------------------------------------------------------------
+
+- name: Configure the tooling host
+  hosts: tooling
+  become: true
+  pre_tasks:
+    - name: Load platform secrets from AWS Secrets Manager
+      ansible.builtin.include_role:
+        name: platform_secrets
+  roles:
+    - base
+    - docker
+    - cli_tools
+    - registry
+    - monitoring
+    - sonarqube
+    - jenkins
+    - nginx
+    - cluster_agents
+    - github_webhook
+  post_tasks:
+    - name: Platform endpoints
+      ansible.builtin.debug:
+        msg:
+          - "Landing page : http://{{ tooling_public_ip }}/"
+          - "Storefront   : http://{{ cluster_ingress_ip }}/"
+          - "Jenkins      : http://{{ tooling_public_ip }}/jenkins/   (user: admin)"
+          - "SonarQube    : http://{{ tooling_public_ip }}/sonarqube/ (user: admin)"
+          - "Grafana      : http://{{ tooling_public_ip }}/grafana/   (user: admin)"
+          - "Prometheus   : http://{{ tooling_public_ip }}/prometheus/ (basic auth user: admin, Grafana password)"
+          - "Passwords    : aws secretsmanager get-secret-value --secret-id {{ secret_id }} --query SecretString --output text | jq"
