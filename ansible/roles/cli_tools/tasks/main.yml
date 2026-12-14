@@ -51,8 +51,10 @@
       #!/usr/bin/env bash
       # Managed by Ansible. Trivy pinned to {{ images.trivy }}; runs as the
       # calling user so reports written into Jenkins workspaces stay deletable.
+      # Trivy's cache cannot be shared by concurrent scans, so parallel
+      # pipeline builds queue here (flock) instead of failing on the lock.
       set -euo pipefail
-      exec docker run --rm \
+      exec flock /var/cache/trivy/.scan.lock docker run --rm \
         --user "$(id -u):$(id -g)" \
         --group-add "$(stat -c %g /var/run/docker.sock)" \
         -v /var/run/docker.sock:/var/run/docker.sock \
