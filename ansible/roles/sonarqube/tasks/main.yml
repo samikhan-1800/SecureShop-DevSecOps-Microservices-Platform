@@ -215,6 +215,31 @@
   no_log: true
 
 # --- Webhook back to Jenkins (waitForQualityGate) -------------------------------
+# SonarQube refuses webhook URLs on private addresses unless they are allowed
+# explicitly. Allow exactly one: the Docker host gateway that
+# host.docker.internal resolves to (where Jenkins listens). Webhook
+# validation stays on for every other address.
+- name: Docker host gateway address as seen from the SonarQube container
+  ansible.builtin.command: >-
+    docker compose -f {{ sonar_dir }}/compose.yaml exec -T sonarqube
+    getent hosts host.docker.internal
+  register: sonar_host_gateway
+  changed_when: false
+
+- name: Allow webhooks to the Docker host gateway only
+  ansible.builtin.uri:
+    url: "{{ sonar_url }}/api/settings/set"
+    method: POST
+    user: admin
+    password: "{{ platform_secrets.sonar_admin_password }}"
+    force_basic_auth: true
+    body_format: form-urlencoded
+    body:
+      key: sonar.validateWebhooks.allowedAddresses
+      values: "{{ sonar_host_gateway.stdout.split()[0] }}"
+    status_code: [204]
+  no_log: true
+
 - name: Existing webhooks
   ansible.builtin.uri:
     url: "{{ sonar_url }}/api/webhooks/list"
