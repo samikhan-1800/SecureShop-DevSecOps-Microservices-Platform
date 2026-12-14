@@ -115,29 +115,8 @@ variable "notification_email" {
 
 # --- Cost control ------------------------------------------------------------
 
-variable "schedule_enabled" {
-  description = "Stop/start the platform on a schedule with EventBridge Scheduler (no Lambda needed)."
-  type        = bool
-  default     = true
-}
-
-variable "schedule_timezone" {
-  type    = string
-  default = "Asia/Karachi"
-}
-
-variable "schedule_stop_cron" {
-  type    = string
-  default = "cron(0 1 * * ? *)"
-}
-
-variable "schedule_start_cron" {
-  type    = string
-  default = "cron(0 9 * * ? *)"
-}
-
-variable "schedule_include_tooling_host" {
-  description = "Also stop/start the (most expensive) tooling host on the schedule."
+variable "power_follows_tooling_host" {
+  description = "Start/stop the cluster nodes and RDS automatically whenever the tooling host starts/stops."
   type        = bool
   default     = true
 }

@@ -1,7 +1,8 @@
 #!/usr/bin/env bash
 # -----------------------------------------------------------------------------
-# platform-power.sh - start/stop the whole platform NOW (on top of the
-# automatic EventBridge schedule Terraform creates). Finds resources by the
+# platform-power.sh - start/stop the cluster nodes + RDS by hand. Normally not
+# needed: they start/stop automatically with the tooling host (EventBridge +
+# Step Functions, terraform/modules/power). Finds resources by the
 # Project tag, so it never touches anything else in the account.
 # Usage: scripts/platform-power.sh start|stop|status [--include-tooling]
 # -----------------------------------------------------------------------------

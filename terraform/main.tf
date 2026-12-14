@@ -122,23 +122,21 @@ module "compute" {
   volume_size_gb              = var.node_volume_size_gb
 }
 
-module "scheduler" {
-  source        = "./modules/scheduler"
-  project       = var.project
-  enabled       = var.schedule_enabled
-  timezone      = var.schedule_timezone
-  stop_cron     = var.schedule_stop_cron
-  start_cron    = var.schedule_start_cron
-  db_identifier = module.rds.identifier
-  role_arn      = module.iam.scheduler_role_arn
-  instance_ids = concat(
-    module.compute.node_ids,
-    var.schedule_include_tooling_host ? [var.tooling_instance_id] : []
-  )
+# The tooling host is the platform's power switch: starting/stopping it
+# starts/stops the cluster nodes and RDS automatically (EventBridge + Step Functions).
+module "power" {
+  source              = "./modules/power"
+  project             = var.project
+  region              = var.region
+  account_id          = data.aws_caller_identity.current.account_id
+  enabled             = var.power_follows_tooling_host
+  tooling_instance_id = var.tooling_instance_id
+  node_ids            = module.compute.node_ids
+  db_identifier       = module.rds.identifier
 }
 
 # --- Adjustments to the adopted tooling host ---------------------------------------
-# Tag it (so the scheduler / runtime role may power it) and allow 2 metadata
+# Tag it (so the runtime role may power it) and allow 2 metadata
 # hops so containers on it (Grafana's CloudWatch data source) can use the
 # instance role. Both calls are idempotent.
 resource "null_resource" "tooling_host_settings" {

@@ -12,7 +12,7 @@
 #   1. installs Terraform, AWS CLI v2, jq and an isolated Ansible venv
 #   2. creates the S3 + DynamoDB Terraform state backend (first run only)
 #   3. terraform apply  ->  VPC subnets/SGs, 3 k8s nodes, EIP, RDS, Secrets
-#      Manager, IAM, SNS, cost schedule  ->  Ansible cluster-bootstrap.yml  ->
+#      Manager, IAM, SNS, power automation  ->  Ansible cluster-bootstrap.yml  ->
 #      Ansible tooling-host-setup.yml (Jenkins, SonarQube, Trivy, monitoring)
 #   4. prints every URL
 #

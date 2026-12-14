@@ -7,8 +7,6 @@
 #                       host. The host's own instance profile is the
 #                       (broader) bootstrap role you attached so Terraform could
 #                       run; day-to-day tooling never uses it directly.
-#  * scheduler       -> role EventBridge Scheduler uses to stop/start the
-#                       platform's instances and database.
 # -----------------------------------------------------------------------------
 
 variable "project" { type = string }
@@ -120,51 +118,5 @@ resource "aws_iam_role_policy" "tooling_runtime" {
   })
 }
 
-# --- EventBridge Scheduler ---------------------------------------------------------
-
-data "aws_iam_policy_document" "scheduler_trust" {
-  statement {
-    actions = ["sts:AssumeRole"]
-    principals {
-      type        = "Service"
-      identifiers = ["scheduler.amazonaws.com"]
-    }
-    condition {
-      test     = "StringEquals"
-      variable = "aws:SourceAccount"
-      values   = [var.account_id]
-    }
-  }
-}
-
-resource "aws_iam_role" "scheduler" {
-  name               = "${var.project}-scheduler"
-  assume_role_policy = data.aws_iam_policy_document.scheduler_trust.json
-}
-
-resource "aws_iam_role_policy" "scheduler" {
-  name = "power-schedule"
-  role = aws_iam_role.scheduler.id
-  policy = jsonencode({
-    Version = "2012-10-17"
-    Statement = [
-      {
-        Effect   = "Allow"
-        Action   = ["ec2:StartInstances", "ec2:StopInstances"]
-        Resource = "arn:aws:ec2:${var.region}:${var.account_id}:instance/*"
-        Condition = {
-          StringEquals = { "aws:ResourceTag/Project" = var.project }
-        }
-      },
-      {
-        Effect   = "Allow"
-        Action   = ["rds:StartDBInstance", "rds:StopDBInstance"]
-        Resource = "arn:aws:rds:${var.region}:${var.account_id}:db:${var.project}-*"
-      }
-    ]
-  })
-}
-
 output "node_instance_profile" { value = aws_iam_instance_profile.node.name }
 output "tooling_runtime_role_arn" { value = aws_iam_role.tooling_runtime.arn }
-output "scheduler_role_arn" { value = aws_iam_role.scheduler.arn }

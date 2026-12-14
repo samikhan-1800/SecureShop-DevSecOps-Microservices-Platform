@@ -9,8 +9,4 @@
 # web_allowed_cidrs             = ["0.0.0.0/0"]
 # slack_webhook_url             = "https://hooks.slack.com/services/XXX/YYY/ZZZ"
 # notification_email            = "you@example.com"
-# schedule_enabled              = true
-# schedule_timezone             = "Asia/Karachi"
-# schedule_stop_cron            = "cron(0 1 * * ? *)"
-# schedule_start_cron           = "cron(0 9 * * ? *)"
-# schedule_include_tooling_host = true
+# power_follows_tooling_host    = true   # nodes + RDS start/stop with the tooling host

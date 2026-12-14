@@ -43,7 +43,7 @@ flowchart LR
       rds[(RDS PostgreSQL 17<br/>db.t3.micro · private)]
       sm[[Secrets Manager]]
       sns[[SNS]]
-      sched[[EventBridge Scheduler<br/>stop 01:00 / start 09:00]]
+      power[[EventBridge + Step Functions<br/>power follows the tooling host]]
     end
 
     gh -- webhook --> nginx
@@ -81,7 +81,7 @@ Each service is a separate Jenkins multibranch job (`secureshop/<service>`), and
 | Path | What it is |
 |---|---|
 | [bootstrap.sh](bootstrap.sh) | The one command. Installs the tools, creates the Terraform state backend and runs `terraform apply`, which then runs Ansible. |
-| [terraform/](terraform/) | Subnets and security groups, 3 cluster nodes, the ingress EIP, RDS, Secrets Manager, IAM, SNS and the cost scheduler. It adopts the tooling host and runs Ansible itself. |
+| [terraform/](terraform/) | Subnets and security groups, 3 cluster nodes, the ingress EIP, RDS, Secrets Manager, IAM, SNS and the power automation (nodes and RDS follow the tooling host). It adopts the tooling host and runs Ansible itself. |
 | [terraform/bootstrap-state/](terraform/bootstrap-state/) | The S3 state bucket (versioned, encrypted, TLS-only) and the DynamoDB lock table. |
 | [ansible/cluster-bootstrap.yml](ansible/cluster-bootstrap.yml) | containerd, kubeadm init/join, Flannel, metrics-server and Ingress NGINX (Helm), RBAC, and the scoped kubeconfigs. |
 | [ansible/tooling-host-setup.yml](ansible/tooling-host-setup.yml) | Docker, registry, Trivy, Prometheus/Grafana/Loki, SonarQube (set up through its API), Jenkins (JCasC + plugins), NGINX, in-cluster agents and the GitHub webhook. |
@@ -225,12 +225,38 @@ Prometheus alert rules are in [monitoring/prometheus/rules/](monitoring/promethe
 
 ---
 
+## Power: one switch for the whole platform
+
+The **tooling host is the main switch**. Terraform creates EventBridge rules that watch its state and run a Step Functions workflow ([terraform/modules/power](terraform/modules/power/main.tf)):
+
+| You do | AWS does automatically, within seconds |
+|---|---|
+| Start the tooling host (EC2 console, CLI, anything) | Starts the 3 Kubernetes nodes and RDS. Pods, Ingress and the storefront come back by themselves, in about 5–10 minutes (RDS is the slowest). |
+| Stop the tooling host | Stops the 3 Kubernetes nodes and RDS. |
+| Leave it stopped for more than 7 days | AWS restarts stopped RDS databases after 7 days. The workflow sees that event and stops RDS again. |
+
+There is no time-based schedule: nothing stops while the tooling host is running. Before acting, the workflow waits until each resource can accept the action (for example, RDS can't be stopped while it is still starting), and it re-checks the tooling host's state first. So quickly toggling the host on and off always ends in the right final state. Rebooting the host changes nothing. To turn the behaviour off, set `power_follows_tooling_host = false`.
+
 ## Cost (us-east-1, on-demand, approximate)
 
-The EventBridge Scheduler **stops the cluster nodes, RDS and the tooling host from 01:00 to 09:00 (Asia/Karachi)**, so everything runs about 16 hours a day.
+You pay compute only while the tooling host (and so the platform) is on.
 
-| Resource | Hourly | 24 × 7 / month | With schedule (~16 h/day) |
+| Resource | Hourly while on | 24 × 7 / month | Example: 8 h/day |
 |---|---|---|---|
+| Tooling host, m7i-flex.large | $0.096 | ~$70 | ~$23 |
+| 3 × t3.small cluster nodes | $0.062 | ~$46 | ~$15 |
+| RDS db.t3.micro (+ 20 GB gp2, billed always) | $0.017 | ~$15 | ~$7 |
+| EBS gp3: 3 × 20 GB + tooling disk (billed always) | | ~$7 | ~$7 |
+| Public IPv4: 2 EIPs (billed always) + 3 node IPs (only while on) | ~$0.025 | ~$18 | ~$11 |
+| Secrets Manager, S3, DynamoDB, SNS, CloudWatch, Step Functions | | ~$1 | ~$1 |
+| **Total** | | **~$157** | **~$64** |
+
+Notes on the estimate:
+- t3.small, m7i-flex.large and db.t3.micro are free-tier eligible, so new-account credits cover most of this.
+- `make stop` stops the cluster nodes and RDS while the tooling host stays on. `make start` brings them back.
+- t3 instances default to *unlimited* CPU credits. Long periods of high CPU can add a small surcharge.
+
+---|---|---|---|
 | Tooling host, m7i-flex.large | $0.096 | ~$70 | ~$47 |
 | 3 × t3.small cluster nodes | $0.062 | ~$46 | ~$30 |
 | RDS db.t3.micro + 20 GB gp2 | $0.017 | ~$15 | ~$11 |

@@ -25,10 +25,10 @@ health: ## Cluster + service health report
 chaos: ## Live node-failure demo (drains a worker, measures availability)
 	CLUSTER_INGRESS_URL=$(STOREFRONT) scripts/chaos-failover-demo.sh
 
-start: ## Start cluster nodes + RDS now (overrides the cost schedule)
+start: ## Start cluster nodes + RDS now (they also start with the tooling host)
 	scripts/platform-power.sh start
 
-stop: ## Stop cluster nodes + RDS now
+stop: ## Stop cluster nodes + RDS now, keep the tooling host on
 	scripts/platform-power.sh stop
 
 power-status: ## Show power state of all platform resources
