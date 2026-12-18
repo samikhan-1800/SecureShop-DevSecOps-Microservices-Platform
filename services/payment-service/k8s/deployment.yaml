@@ -29,6 +29,9 @@ spec:
         secureshop/git-sha: "__GIT_SHA__"
     spec:
       automountServiceAccountToken: false
+      # Stop Kubernetes injecting <SVC>_PORT=tcp://... env vars, which clash
+      # with our own config (e.g. REDIS_PORT became "tcp://10.x:6379" -> NaN).
+      enableServiceLinks: false
       terminationGracePeriodSeconds: 30
       securityContext:
         runAsNonRoot: true
