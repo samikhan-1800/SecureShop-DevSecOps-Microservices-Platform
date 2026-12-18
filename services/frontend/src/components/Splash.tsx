@@ -1,6 +1,7 @@
 'use client';
 
 import { useEffect, useState } from 'react';
+import { Logo } from './Header';
 import { Lottie } from './Lottie';
 
 /** Branded Lottie splash on the first visit of a browser session. */
@@ -14,8 +15,8 @@ export function Splash() {
     }
     sessionStorage.setItem('ss-splash-seen', '1');
     setPhase('show');
-    const hide = setTimeout(() => setPhase('hide'), 1400);
-    const done = setTimeout(() => setPhase('done'), 2000);
+    const hide = setTimeout(() => setPhase('hide'), 1500);
+    const done = setTimeout(() => setPhase('done'), 2100);
     return () => {
       clearTimeout(hide);
       clearTimeout(done);
@@ -27,7 +28,12 @@ export function Splash() {
     <div className={`ss-splash ${phase === 'hide' ? 'ss-splash--hide' : ''}`} data-testid="splash">
       <div className="ss-splash__inner">
         <Lottie name="loader" className="ss-splash__anim" label="Loading SecureShop" />
-        <span className="ss-eyebrow">SecureShop</span>
+        <span className="ss-logo">
+          <Logo />
+        </span>
+        <span className="ss-subtle" style={{ fontSize: 13 }}>
+          Securing your session…
+        </span>
       </div>
     </div>
   );

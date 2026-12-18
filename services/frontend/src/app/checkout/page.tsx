@@ -2,6 +2,8 @@
 
 import Link from 'next/link';
 import { useEffect, useState } from 'react';
+import { Assurance, CheckoutSteps } from '@/components/CheckoutBits';
+import { Icon } from '@/components/Icon';
 import { Lottie } from '@/components/Lottie';
 import { useShop } from '@/components/Providers';
 import { api, ApiError } from '@/lib/api';
@@ -36,31 +38,40 @@ export default function CheckoutPage() {
 
   if (order) {
     return (
-      <div className="ss-card ss-state" data-testid="order-success">
-        <Lottie name="success" loop={false} className="ss-state__anim" label="Order confirmed" />
-        <span className="ss-eyebrow">Payment approved</span>
-        <h1 className="ss-h1">Thank you for your order!</h1>
-        <p className="ss-lead">
-          Order <strong data-testid="order-id">{shortId(order.id)}</strong> · {formatPrice(order.totalCents)}
-        </p>
-        <div className="ss-row" style={{ justifyContent: 'center', marginTop: 10 }}>
-          <Link href="/orders" className="ss-btn">
-            View my orders
-          </Link>
-          <Link href="/" className="ss-btn ss-btn--ghost">
-            Keep shopping
-          </Link>
+      <>
+        <CheckoutSteps step={3} />
+        <div className="ss-card ss-state" style={{ maxWidth: 580 }} data-testid="order-success">
+          <Lottie name="success" loop={false} className="ss-state__anim" label="Order confirmed" />
+          <span className="ss-badge ss-badge--ok">
+            <span className="ss-dot" /> Payment approved
+          </span>
+          <h1 className="ss-h1">Thank you for your order!</h1>
+          <p className="ss-lead" style={{ textAlign: 'center' }}>
+            Order <strong className="ss-mono" data-testid="order-id">{shortId(order.id)}</strong> · {formatPrice(order.totalCents)}
+          </p>
+          <p className="ss-muted" style={{ margin: 0, fontSize: 14 }}>
+            A confirmation has been sent through Amazon SNS. You can track it any time under My orders.
+          </p>
+          <div className="ss-row" style={{ justifyContent: 'center', marginTop: 10 }}>
+            <Link href="/orders" className="ss-btn ss-btn--primary">
+              <Icon name="package" size={16} /> View my orders
+            </Link>
+            <Link href="/" className="ss-btn">
+              Keep shopping
+            </Link>
+          </div>
         </div>
-      </div>
+      </>
     );
   }
 
   if (!cart) return <div className="ss-skeleton" />;
   if (cart.items.length === 0) {
     return (
-      <div className="ss-state">
-        <h1 className="ss-h1">Your cart is empty</h1>
-        <Link href="/" className="ss-btn">
+      <div className="ss-card ss-state">
+        <Lottie name="empty" className="ss-state__anim" />
+        <h1 className="ss-h2">Your cart is empty</h1>
+        <Link href="/" className="ss-btn ss-btn--primary">
           Back to the shop
         </Link>
       </div>
@@ -107,21 +118,38 @@ export default function CheckoutPage() {
 
   return (
     <>
-      <h1 className="ss-h1">Checkout</h1>
-      <div className="ss-two-col" style={{ marginTop: 18 }}>
+      <CheckoutSteps step={2} />
+      <div className="ss-page-head">
+        <div>
+          <h1 className="ss-h1">Payment</h1>
+          <p className="ss-muted" style={{ margin: '6px 0 0' }}>
+            Complete your purchase securely.
+          </p>
+        </div>
+        <Link href="/cart" className="ss-btn ss-btn--ghost">
+          <Icon name="arrow-left" size={16} /> Back to cart
+        </Link>
+      </div>
+      <div className="ss-two-col">
         <form className="ss-card ss-card--pad ss-stack" onSubmit={submit} noValidate>
           <div className="ss-card-preview" aria-hidden>
-            <span style={{ fontSize: 12, opacity: 0.7 }}>{cardBrand(form.number).toUpperCase()}</span>
-            <span style={{ fontSize: 20 }}>{form.number || '•••• •••• •••• ••••'}</span>
-            <span className="ss-row" style={{ fontSize: 13 }}>
-              <span>{form.name || 'YOUR NAME'}</span>
+            <span className="ss-row" style={{ justifyContent: 'space-between' }}>
+              <span className="ss-card-preview__chip" />
+              <span style={{ fontSize: 13, fontWeight: 700 }}>{cardBrand(form.number).toUpperCase()}</span>
+            </span>
+            <span className="ss-card-preview__num">{form.number || '•••• •••• •••• ••••'}</span>
+            <span className="ss-row" style={{ fontSize: 12.5 }}>
+              <span>{(form.name || 'YOUR NAME').toUpperCase()}</span>
               <span className="ss-spacer" />
               <span>{form.expiry || 'MM/YY'}</span>
             </span>
           </div>
           <div className="ss-alert ss-alert--info">
-            Demo payments only. Use <span className="ss-mono">{TEST_CARD}</span> - nothing is charged and card numbers are never
-            stored.
+            <Icon name="shield-check" size={18} />
+            <span>
+              Demo payments only. Use <span className="ss-mono">{TEST_CARD}</span>. Nothing is charged and card numbers are never
+              stored.
+            </span>
           </div>
           <div className="ss-form-grid">
             {field('number', 'Card number', { inputMode: 'numeric', autoComplete: 'cc-number', placeholder: TEST_CARD }, true)}
@@ -131,16 +159,24 @@ export default function CheckoutPage() {
           </div>
           {failure && (
             <div className="ss-alert" role="alert" data-testid="checkout-error">
-              {errorMessage(failure)}
+              <Icon name="x" size={18} /> {errorMessage(failure)}
             </div>
           )}
-          <button className="ss-btn ss-btn--accent ss-btn--block" disabled={submitting} data-testid="place-order">
-            {submitting ? 'Processing…' : `Pay ${formatPrice(cart.totalCents)}`}
+          <button className="ss-btn ss-btn--primary ss-btn--lg ss-btn--block" disabled={submitting} data-testid="place-order">
+            {submitting ? (
+              <>
+                <Icon name="loader" size={17} className="ss-spin" /> Processing…
+              </>
+            ) : (
+              <>
+                <Icon name="lock" size={17} /> Pay {formatPrice(cart.totalCents)}
+              </>
+            )}
           </button>
         </form>
 
         <aside className="ss-card ss-card--pad ss-summary">
-          <h2 className="ss-h2">Order summary</h2>
+          <h2 className="ss-h3">Order summary</h2>
           {cart.items.map((i) => (
             <div key={i.productId} className="ss-summary__row">
               <span>
@@ -149,10 +185,15 @@ export default function CheckoutPage() {
               <span>{formatPrice(i.lineTotalCents)}</span>
             </div>
           ))}
+          <div className="ss-summary__row">
+            <span>Shipping</span>
+            <span style={{ color: 'var(--ok-ink)', fontWeight: 600 }}>Free</span>
+          </div>
           <div className="ss-summary__total">
             <span>Total</span>
             <span>{formatPrice(cart.totalCents)}</span>
           </div>
+          <Assurance />
         </aside>
       </div>
     </>

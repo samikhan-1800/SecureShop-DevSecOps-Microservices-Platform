@@ -1,166 +1,249 @@
 import type { Metadata } from 'next';
+import { ArchitectureExplorer } from '@/components/ArchitectureExplorer';
 import { HealthBoard } from '@/components/HealthBoard';
+import { Icon, type IconName } from '@/components/Icon';
+import { Lottie } from '@/components/Lottie';
+import { PipelineFlow } from '@/components/PipelineFlow';
 
 export const metadata: Metadata = { title: 'System architecture' };
 
 // Reads runtime env (tooling URL, build SHA) injected by the deploy step.
 export const dynamic = 'force-dynamic';
 
-const STAGES = [
-  'Lint & unit tests',
-  'SonarQube quality gate',
-  'DB migration dry-run',
-  'Build image',
-  'Trivy scan',
-  'Push to registry',
-  'Migrate RDS',
-  'Rolling deploy',
-  'Playwright E2E',
-  'Auto-rollback on failure',
-  'Notify',
+const K8S: { icon: IconName; title: string; body: string }[] = [
+  {
+    icon: 'refresh',
+    title: 'Zero-downtime rolling updates',
+    body: 'maxUnavailable 0, maxSurge 1. A new pod has to pass its readiness probe before an old one is removed.',
+  },
+  {
+    icon: 'activity',
+    title: 'Horizontal autoscaling',
+    body: 'Every Deployment has an HPA (2 → 3–4 pods) that scales on CPU, fed by metrics-server.',
+  },
+  {
+    icon: 'server',
+    title: 'Spread across nodes',
+    body: 'Pod anti-affinity puts replicas on different workers, so a node can fail without an outage (see the chaos demo).',
+  },
+  {
+    icon: 'shield',
+    title: 'Disruption budgets',
+    body: 'A PodDisruptionBudget (minAvailable 1) keeps every service up during node drains and upgrades.',
+  },
+  {
+    icon: 'lock',
+    title: 'Least-privilege pods',
+    body: 'Pods run as non-root with the RuntimeDefault seccomp profile and no service-account token. Jenkins deploys through a scoped RBAC role.',
+  },
+  {
+    icon: 'gauge',
+    title: 'Observable by default',
+    body: 'Every service exposes /metrics for Prometheus. Alloy ships pod logs to Loki, and Grafana shows services, the cluster and RDS.',
+  },
 ];
 
-const SERVICES = ['auth', 'product', 'cart', 'order', 'payment', 'notification'];
-
-function Topology() {
-  const box = (x: number, y: number, w: number, h: number, label: string, sub?: string, fill = '#fff') => (
-    <g key={`${label}-${x}-${y}`}>
-      <rect x={x} y={y} width={w} height={h} rx={10} fill={fill} stroke="#16131c" strokeWidth={1.5} />
-      <text x={x + w / 2} y={y + (sub ? h / 2 - 3 : h / 2 + 5)} textAnchor="middle" fontSize={14} fontWeight={700} fill="#16131c">
-        {label}
-      </text>
-      {sub && (
-        <text x={x + w / 2} y={y + h / 2 + 14} textAnchor="middle" fontSize={11} fill="#5b5566">
-          {sub}
-        </text>
-      )}
-    </g>
-  );
-  const arrow = (x1: number, y1: number, x2: number, y2: number, dashed = false) => (
-    <line
-      key={`${x1}-${y1}-${x2}-${y2}`}
-      x1={x1}
-      y1={y1}
-      x2={x2}
-      y2={y2}
-      stroke="#16131c"
-      strokeWidth={1.5}
-      strokeDasharray={dashed ? '5 4' : undefined}
-      markerEnd="url(#arrow)"
-    />
-  );
-
-  return (
-    <svg viewBox="0 0 960 470" role="img" aria-labelledby="topo-title">
-      <title id="topo-title">SecureShop deployment topology on AWS</title>
-      <defs>
-        <marker id="arrow" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
-          <path d="M0 0L10 5L0 10z" fill="#16131c" />
-        </marker>
-      </defs>
-      <rect x={1} y={1} width={958} height={468} rx={16} fill="#faf7f2" stroke="#d9d2c7" strokeDasharray="6 5" />
-      <text x={20} y={26} fontSize={12} fontWeight={700} fill="#5b5566">
-        AWS us-east-1 · VPC
-      </text>
-
-      {box(20, 50, 150, 54, 'Users', 'browser')}
-      {arrow(170, 77, 238, 77)}
-
-      <rect x={240} y={40} width={500} height={300} rx={14} fill="#fff4ef" stroke="#ff6b4a" strokeWidth={1.5} />
-      <text x={256} y={62} fontSize={12} fontWeight={700} fill="#c2410c">
-        Kubernetes (kubeadm) · 1 control plane + 2 workers
-      </text>
-      {box(260, 74, 150, 50, 'Ingress NGINX', 'Elastic IP')}
-      {arrow(410, 99, 448, 99)}
-      {box(450, 74, 130, 50, 'frontend', 'Next.js')}
-      {box(590, 74, 130, 50, 'api-gateway', 'JWT · rate limit')}
-      {arrow(335, 124, 655, 150, true)}
-      {SERVICES.map((s, i) => box(260 + (i % 3) * 157, 160 + Math.floor(i / 3) * 62, 145, 50, s, 'x2 replicas'))}
-      {box(260, 286, 145, 40, 'redis', undefined, '#fde68a')}
-      <text x={420} y={312} fontSize={11} fill="#5b5566">
-        HPA · podAntiAffinity · PDB on every service
-      </text>
-
-      {box(780, 160, 160, 60, 'RDS PostgreSQL', 'db.t3.micro · private', '#dbeafe')}
-      {arrow(740, 210, 778, 195)}
-      {box(780, 250, 160, 50, 'Amazon SNS', 'order e-mails', '#dcfce7')}
-      {arrow(740, 270, 778, 275)}
-      {box(780, 60, 160, 60, 'Secrets Manager', 'secureshop/platform', '#ede9fe')}
-
-      <rect x={20} y={360} width={920} height={96} rx={14} fill="#16131c" />
-      <text x={36} y={384} fontSize={12} fontWeight={700} fill="#ffb4a3">
-        Tooling host (Elastic IP) · NGINX reverse proxy
-      </text>
-      {['Jenkins', 'SonarQube', 'Trivy', 'Registry', 'Prometheus', 'Grafana', 'Loki'].map((t, i) => (
-        <g key={t}>
-          <rect x={36 + i * 128} y={396} width={116} height={44} rx={8} fill="#2a2533" />
-          <text x={94 + i * 128} y={423} textAnchor="middle" fontSize={13} fontWeight={700} fill="#fff">
-            {t}
-          </text>
-        </g>
-      ))}
-      {arrow(490, 358, 490, 342)}
-      <text x={500} y={354} fontSize={11} fill="#5b5566">
-        deploy · scrape metrics · ship logs
-      </text>
-    </svg>
-  );
-}
+const IAC: { icon: IconName; tool: string; body: string }[] = [
+  { icon: 'cloud', tool: 'Terraform', body: 'Builds the VPC, EC2 nodes, RDS, IAM, SNS, Secrets Manager and the power-schedule Step Function.' },
+  { icon: 'terminal', tool: 'Ansible', body: 'Bootstraps kubeadm, ingress and monitoring agents, then Jenkins, SonarQube, the registry and Grafana.' },
+  { icon: 'git', tool: 'Jenkins', body: 'A multibranch job per service, all using one versioned shared-library pipeline.' },
+  { icon: 'eye', tool: 'Observe', body: 'Prometheus, Loki and Grafana with alert rules for service and node outages, error rates, latency and disk space.' },
+];
 
 export default function ArchitecturePage() {
   const tooling = (process.env.TOOLING_URL ?? '').replace(/\/$/, '');
   const version = process.env.APP_VERSION ?? 'dev';
-  const tools = [
-    { name: 'Jenkins', path: '/jenkins/', desc: 'CI/CD pipelines for all 8 services' },
-    { name: 'SonarQube', path: '/sonarqube/', desc: 'Code quality & security gate' },
-    { name: 'Grafana', path: '/grafana/', desc: 'Service, cluster, RDS and log dashboards' },
-    { name: 'Prometheus', path: '/prometheus/', desc: 'Raw metrics and alert rules' },
+  const tools: { name: string; path: string; desc: string; icon: IconName }[] = [
+    { name: 'Jenkins', path: '/jenkins/', desc: 'CI/CD pipelines for all 8 services', icon: 'git' },
+    { name: 'SonarQube', path: '/sonarqube/', desc: 'Code quality and security gate', icon: 'gauge' },
+    { name: 'Grafana', path: '/grafana/', desc: 'Service, cluster, RDS and log dashboards', icon: 'activity' },
+    { name: 'Prometheus', path: '/prometheus/', desc: 'Raw metrics and alert rules', icon: 'zap' },
   ];
 
   return (
     <div className="ss-arch" data-testid="architecture">
-      <header>
-        <span className="ss-eyebrow">Under the hood</span>
-        <h1 className="ss-display">System architecture</h1>
-        <p className="ss-lead">
-          Eight microservices on a self-managed Kubernetes cluster, provisioned by Terraform, configured by Ansible and shipped by
-          Jenkins. You are looking at build <span className="ss-mono">{version.slice(0, 7)}</span>.
-        </p>
-      </header>
-
-      <section className="ss-card ss-diagram">
-        <Topology />
+      <section className="ss-arch-hero">
+        <div className="ss-container ss-arch-hero__grid">
+          <div className="ss-stack" style={{ gap: 20 }}>
+            <span className="ss-eyebrow">
+              <Icon name="layers" size={14} /> Under the hood
+            </span>
+            <h1 className="ss-display">
+              From <span className="ss-gradient-text">git push</span> to production, automatically.
+            </h1>
+            <p className="ss-lead">
+              Eight microservices on a self-managed Kubernetes cluster, provisioned by Terraform, configured by Ansible and
+              shipped by Jenkins. Every change is tested, scanned and verified in a real browser before users see it. You are
+              looking at build <span className="ss-kbd" style={{ background: 'rgba(255,255,255,.08)', borderColor: 'rgba(255,255,255,.15)', color: '#e2e8f0' }}>{version.slice(0, 7)}</span>.
+            </p>
+            <div className="ss-arch-stats">
+              <div>
+                <strong>8</strong>
+                <span>microservices</span>
+              </div>
+              <div>
+                <strong>12</strong>
+                <span>pipeline stages</span>
+              </div>
+              <div>
+                <strong>3</strong>
+                <span>Kubernetes nodes</span>
+              </div>
+              <div>
+                <strong>0</strong>
+                <span>manual deploy steps</span>
+              </div>
+            </div>
+          </div>
+          <Lottie name="shield" className="ss-arch-hero__anim" label="Animated security shield" />
+        </div>
       </section>
 
-      <section className="ss-stack">
-        <h2 className="ss-h2">Live service health</h2>
-        <HealthBoard />
-      </section>
+      <nav className="ss-arch-nav" aria-label="Architecture sections">
+        <div className="ss-container">
+          <a href="#pipeline">CI/CD pipeline</a>
+          <a href="#topology">Topology &amp; data flow</a>
+          <a href="#services">Microservices</a>
+          <a href="#kubernetes">Kubernetes</a>
+          <a href="#iac">Infrastructure as code</a>
+          <a href="#tooling">Tooling</a>
+        </div>
+      </nav>
 
-      <section className="ss-stack">
-        <h2 className="ss-h2">DevSecOps tooling</h2>
-        {tooling ? (
-          <div className="ss-tools">
-            {tools.map((t) => (
-              <a key={t.name} className="ss-card ss-tool" href={`${tooling}${t.path}`} target="_blank" rel="noreferrer" data-testid="tool-link">
-                <strong>{t.name} ↗</strong>
-                <span className="ss-muted">{t.desc}</span>
-              </a>
+      <div className="ss-container">
+        <section id="pipeline" className="ss-arch-section">
+          <div className="ss-section__head">
+            <div>
+              <span className="ss-eyebrow">01 · DevSecOps pipeline</span>
+              <h2 className="ss-h2" style={{ marginTop: 10 }}>
+                Every push runs this pipeline
+              </h2>
+              <p className="ss-muted" style={{ margin: '10px 0 0' }}>
+                A replay of the Jenkins shared-library pipeline every service uses. Click a stage to see what it does, or simulate a
+                failed end-to-end test to watch the automatic rollback.
+              </p>
+            </div>
+          </div>
+          <PipelineFlow service="frontend" sha={version} />
+        </section>
+
+        <section id="topology" className="ss-arch-section">
+          <div className="ss-section__head">
+            <div>
+              <span className="ss-eyebrow">02 · Topology &amp; data flow</span>
+              <h2 className="ss-h2" style={{ marginTop: 10 }}>
+                How a request moves through the microservices
+              </h2>
+              <p className="ss-muted" style={{ margin: '10px 0 0' }}>
+                Pick a user action to trace it hop by hop. Status dots on each service come from the live health endpoint.
+              </p>
+            </div>
+          </div>
+          <ArchitectureExplorer />
+        </section>
+
+        <section id="services" className="ss-arch-section">
+          <div className="ss-section__head">
+            <div>
+              <span className="ss-eyebrow">03 · Microservices</span>
+              <h2 className="ss-h2" style={{ marginTop: 10 }}>
+                Live service health
+              </h2>
+              <p className="ss-muted" style={{ margin: '10px 0 0' }}>
+                Each service is built, versioned, scaled and rolled back on its own. Drain a node during the chaos demo and watch
+                this board stay green.
+              </p>
+            </div>
+          </div>
+          <HealthBoard />
+        </section>
+
+        <section id="kubernetes" className="ss-arch-section">
+          <div className="ss-section__head">
+            <div>
+              <span className="ss-eyebrow">04 · Kubernetes</span>
+              <h2 className="ss-h2" style={{ marginTop: 10 }}>
+                Built to survive failure
+              </h2>
+            </div>
+          </div>
+          <div className="ss-k8s">
+            {K8S.map((k) => (
+              <article key={k.title} className="ss-card ss-card--hover">
+                <span className="ss-icon-tile">
+                  <Icon name={k.icon} size={20} />
+                </span>
+                <h3 className="ss-h3">{k.title}</h3>
+                <p>{k.body}</p>
+              </article>
             ))}
           </div>
-        ) : (
-          <p className="ss-muted">Tooling links appear once the platform is deployed.</p>
-        )}
-      </section>
+        </section>
 
-      <section className="ss-stack">
-        <h2 className="ss-h2">Every push runs this pipeline</h2>
-        <ol className="ss-pipeline">
-          {STAGES.map((s) => (
-            <li key={s}>{s}</li>
-          ))}
-        </ol>
-      </section>
+        <section id="iac" className="ss-arch-section">
+          <div className="ss-section__head">
+            <div>
+              <span className="ss-eyebrow">05 · Infrastructure as code</span>
+              <h2 className="ss-h2" style={{ marginTop: 10 }}>
+                One command from an empty AWS account
+              </h2>
+              <p className="ss-muted" style={{ margin: '10px 0 0' }}>
+                <span className="ss-kbd">./bootstrap.sh</span> provisions and configures everything. Nothing on the platform is set
+                up by hand.
+              </p>
+            </div>
+          </div>
+          <div className="ss-card ss-iac">
+            {IAC.map((s, i) => (
+              <div key={s.tool} className="ss-iac__step">
+                <span className="ss-iac__num">STEP {String(i + 1).padStart(2, '0')}</span>
+                <span className="ss-row" style={{ gap: 10 }}>
+                  <span className="ss-icon-tile ss-icon-tile--teal" style={{ width: 38, height: 38 }}>
+                    <Icon name={s.icon} size={18} />
+                  </span>
+                  <h3 className="ss-h3">{s.tool}</h3>
+                </span>
+                <p>{s.body}</p>
+              </div>
+            ))}
+          </div>
+        </section>
+
+        <section id="tooling" className="ss-arch-section">
+          <div className="ss-section__head">
+            <div>
+              <span className="ss-eyebrow">06 · DevSecOps tooling</span>
+              <h2 className="ss-h2" style={{ marginTop: 10 }}>
+                Open the real tools
+              </h2>
+            </div>
+          </div>
+          {tooling ? (
+            <div className="ss-tools">
+              {tools.map((t) => (
+                <a
+                  key={t.name}
+                  className="ss-card ss-card--hover ss-tool"
+                  href={`${tooling}${t.path}`}
+                  target="_blank"
+                  rel="noreferrer"
+                  data-testid="tool-link"
+                >
+                  <span className="ss-icon-tile">
+                    <Icon name={t.icon} size={20} />
+                  </span>
+                  <strong>
+                    {t.name} <Icon name="external" size={16} />
+                  </strong>
+                  <span className="ss-muted">{t.desc}</span>
+                </a>
+              ))}
+            </div>
+          ) : (
+            <p className="ss-muted">Tooling links appear once the platform is deployed.</p>
+          )}
+        </section>
+      </div>
     </div>
   );
 }

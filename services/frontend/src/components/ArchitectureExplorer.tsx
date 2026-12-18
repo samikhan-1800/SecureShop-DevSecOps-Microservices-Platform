@@ -1,0 +1,357 @@
+'use client';
+
+import { useEffect, useMemo, useState } from 'react';
+import { useHealth } from '@/lib/useHealth';
+import { Icon, type IconName } from './Icon';
+
+type Kind = 'edge' | 'app' | 'svc' | 'data' | 'aws' | 'user';
+
+interface Node {
+  id: string;
+  x: number;
+  y: number;
+  w: number;
+  h: number;
+  label: string;
+  sub: string;
+  kind: Kind;
+  /** Key in /api/health `services`, for the live status dot. */
+  health?: string;
+}
+
+const NODES: Node[] = [
+  { id: 'users', x: 14, y: 250, w: 120, h: 60, label: 'Shopper', sub: 'web browser', kind: 'user' },
+  { id: 'ingress', x: 190, y: 250, w: 130, h: 60, label: 'Ingress NGINX', sub: 'Elastic IP · :80', kind: 'edge' },
+  { id: 'frontend', x: 360, y: 150, w: 140, h: 56, label: 'frontend', sub: 'Next.js · :3000', kind: 'app' },
+  { id: 'gateway', x: 360, y: 350, w: 140, h: 56, label: 'api-gateway', sub: 'JWT · rate limit', kind: 'app', health: 'api-gateway' },
+  { id: 'redis', x: 360, y: 455, w: 140, h: 50, label: 'redis', sub: 'cart store', kind: 'data' },
+  { id: 'auth', x: 560, y: 66, w: 150, h: 50, label: 'auth-service', sub: ':3001 · accounts', kind: 'svc', health: 'auth' },
+  { id: 'product', x: 560, y: 140, w: 150, h: 50, label: 'product-service', sub: ':3002 · catalogue', kind: 'svc', health: 'product' },
+  { id: 'cart', x: 560, y: 214, w: 150, h: 50, label: 'cart-service', sub: ':3003 · baskets', kind: 'svc', health: 'cart' },
+  { id: 'order', x: 560, y: 288, w: 150, h: 50, label: 'order-service', sub: ':3004 · checkout saga', kind: 'svc', health: 'order' },
+  { id: 'payment', x: 560, y: 362, w: 150, h: 50, label: 'payment-service', sub: ':3005 · card auth', kind: 'svc', health: 'payment' },
+  { id: 'notification', x: 560, y: 436, w: 150, h: 50, label: 'notification-svc', sub: ':3006 · e-mail', kind: 'svc', health: 'notification' },
+  { id: 'rds', x: 800, y: 96, w: 176, h: 70, label: 'Amazon RDS', sub: 'PostgreSQL · private subnet', kind: 'aws' },
+  { id: 'secrets', x: 800, y: 250, w: 176, h: 56, label: 'Secrets Manager', sub: 'JWT · DB · Redis creds', kind: 'aws' },
+  { id: 'sns', x: 800, y: 400, w: 176, h: 60, label: 'Amazon SNS', sub: 'order confirmations', kind: 'aws' },
+];
+
+const EDGES: Record<string, string> = {
+  'u-ing': 'M134 280 L190 280',
+  'ing-fe': 'M320 270 C342 270 338 178 360 178',
+  'ing-gw': 'M320 290 C342 290 338 378 360 378',
+  'gw-auth': 'M500 372 C532 372 528 91 560 91',
+  'gw-product': 'M500 375 C532 375 528 165 560 165',
+  'gw-cart': 'M500 378 C532 378 528 239 560 239',
+  'gw-order': 'M500 381 C532 381 528 313 560 313',
+  'cart-redis': 'M560 246 C524 246 536 480 500 480',
+  'cart-product': 'M710 234 C736 234 736 170 710 170',
+  'order-cart': 'M710 308 C740 308 740 244 710 244',
+  'order-payment': 'M710 318 C740 318 740 382 710 382',
+  'order-notification': 'M710 322 C762 322 762 456 710 456',
+  'auth-rds': 'M710 86 C758 86 752 118 800 118',
+  'product-rds': 'M710 160 C758 160 752 132 800 132',
+  'order-rds': 'M710 300 C778 300 770 146 800 146',
+  'notification-sns': 'M710 466 C758 466 752 430 800 430',
+  'secrets-k8s': 'M800 278 L742 278',
+  'tooling-k8s': 'M455 572 L455 534',
+};
+
+interface Hop {
+  title: string;
+  body: string;
+  edges: string[];
+}
+
+interface Journey {
+  id: string;
+  label: string;
+  icon: IconName;
+  summary: string;
+  hops: Hop[];
+}
+
+const JOURNEYS: Journey[] = [
+  {
+    id: 'overview',
+    label: 'Overview',
+    icon: 'layers',
+    summary: 'Every component and every connection in the running system.',
+    hops: [
+      { title: 'Edge', body: 'A single Ingress NGINX on an Elastic IP routes / to the frontend and /api to the gateway.', edges: ['u-ing', 'ing-fe', 'ing-gw'] },
+      { title: 'Gateway', body: 'The api-gateway is the only public API. It verifies the session JWT, rate-limits requests and proxies to internal services.', edges: ['gw-auth', 'gw-product', 'gw-cart', 'gw-order'] },
+      { title: 'Service mesh of calls', body: 'Services call each other over ClusterIP DNS with a shared internal token, so pods can’t be called directly from outside the cluster.', edges: ['cart-product', 'order-cart', 'order-payment', 'order-notification'] },
+      { title: 'Data', body: 'Each service owns its schema in RDS PostgreSQL. Baskets live in Redis and e-mails go out through SNS.', edges: ['auth-rds', 'product-rds', 'order-rds', 'cart-redis', 'notification-sns'] },
+      { title: 'Platform', body: 'Jenkins deploys from the tooling host, and credentials are synced from Secrets Manager into a Kubernetes Secret.', edges: ['tooling-k8s', 'secrets-k8s'] },
+    ],
+  },
+  {
+    id: 'browse',
+    label: 'Browse catalogue',
+    icon: 'grid',
+    summary: 'GET / and GET /api/products: a public, read-only path.',
+    hops: [
+      { title: 'Shopper → Ingress', body: 'The request reaches the cluster on its Elastic IP.', edges: ['u-ing'] },
+      { title: 'Ingress → frontend', body: 'Next.js serves the storefront page with strict security headers.', edges: ['ing-fe'] },
+      { title: 'Browser → api-gateway', body: 'The page calls GET /api/products through the same ingress.', edges: ['u-ing', 'ing-gw'] },
+      { title: 'gateway → product-service', body: 'The catalogue is a public route, so no session is needed. The request is traced with an id and timed in Prometheus.', edges: ['gw-product'] },
+      { title: 'product-service → RDS', body: 'Prisma queries the catalog schema in PostgreSQL.', edges: ['product-rds'] },
+    ],
+  },
+  {
+    id: 'signin',
+    label: 'Sign in',
+    icon: 'lock',
+    summary: 'POST /api/auth/login: credentials in, a signed session out.',
+    hops: [
+      { title: 'Shopper → api-gateway', body: 'Login attempts are rate-limited per client to slow down brute-force attacks.', edges: ['u-ing', 'ing-gw'] },
+      { title: 'gateway → auth-service', body: 'Credentials go to auth-service over the internal network only.', edges: ['gw-auth'] },
+      { title: 'auth-service → RDS', body: 'The password is checked against a bcrypt hash in the auth schema.', edges: ['auth-rds'] },
+      { title: 'Session issued', body: 'The gateway sets a signed JWT in an httpOnly, SameSite=Strict cookie, so page JavaScript can never read it.', edges: ['ing-gw', 'u-ing'] },
+    ],
+  },
+  {
+    id: 'cart',
+    label: 'Add to cart',
+    icon: 'bag',
+    summary: 'POST /api/cart: an authenticated write.',
+    hops: [
+      { title: 'Shopper → api-gateway', body: 'The browser sends the session cookie automatically.', edges: ['u-ing', 'ing-gw'] },
+      { title: 'gateway → cart-service', body: 'The JWT is verified and any spoofed x-user-id headers are stripped. The trusted user id is added together with an internal token.', edges: ['gw-cart'] },
+      { title: 'cart → product-service', body: 'Price and stock always come from the catalogue, never from the browser.', edges: ['cart-product'] },
+      { title: 'cart → redis', body: 'The basket is stored in password-protected Redis inside the cluster.', edges: ['cart-redis'] },
+    ],
+  },
+  {
+    id: 'checkout',
+    label: 'Checkout',
+    icon: 'card',
+    summary: 'POST /api/orders: the checkout saga across four services.',
+    hops: [
+      { title: 'Shopper → order-service', body: 'The authenticated checkout request is routed by the gateway.', edges: ['u-ing', 'ing-gw', 'gw-order'] },
+      { title: 'Snapshot the cart', body: 'order-service reads the cart with server-side prices.', edges: ['order-cart'] },
+      { title: 'Persist PENDING', body: 'The order is written to the orders schema before any money moves.', edges: ['order-rds'] },
+      { title: 'Charge', body: 'payment-service authorises the card (test cards only, numbers are never stored).', edges: ['order-payment'] },
+      { title: 'PAID, then clear the cart', body: 'The order is marked PAID (or PAYMENT_FAILED) and the cart is emptied.', edges: ['order-rds', 'order-cart'] },
+      { title: 'Notify', body: 'The confirmation is published to Amazon SNS. This is best-effort and never fails the order.', edges: ['order-notification', 'notification-sns'] },
+    ],
+  },
+];
+
+const KIND_STYLE: Record<Kind, { fill: string; stroke: string; text: string; sub: string; tag: string }> = {
+  user: { fill: '#ffffff', stroke: '#cbd5e1', text: '#0f172a', sub: '#64748b', tag: '#94a3b8' },
+  edge: { fill: '#eef2ff', stroke: '#a5b4fc', text: '#3730a3', sub: '#6366f1', tag: '#4f46e5' },
+  app: { fill: '#4f46e5', stroke: '#4338ca', text: '#ffffff', sub: '#c7d2fe', tag: '#a5b4fc' },
+  svc: { fill: '#ffffff', stroke: '#c7d2fe', text: '#0f172a', sub: '#64748b', tag: '#4f46e5' },
+  data: { fill: '#f0fdfa', stroke: '#5eead4', text: '#0f766e', sub: '#0d9488', tag: '#0ea5a4' },
+  aws: { fill: '#fffbeb', stroke: '#fcd34d', text: '#92400e', sub: '#b45309', tag: '#f59e0b' },
+};
+
+/** Which nodes an edge touches (derived from the edge id: "<from>-<to>"). */
+const EDGE_NODES: Record<string, string[]> = {
+  'u-ing': ['users', 'ingress'],
+  'ing-fe': ['ingress', 'frontend'],
+  'ing-gw': ['ingress', 'gateway'],
+  'gw-auth': ['gateway', 'auth'],
+  'gw-product': ['gateway', 'product'],
+  'gw-cart': ['gateway', 'cart'],
+  'gw-order': ['gateway', 'order'],
+  'cart-redis': ['cart', 'redis'],
+  'cart-product': ['cart', 'product'],
+  'order-cart': ['order', 'cart'],
+  'order-payment': ['order', 'payment'],
+  'order-notification': ['order', 'notification'],
+  'auth-rds': ['auth', 'rds'],
+  'product-rds': ['product', 'rds'],
+  'order-rds': ['order', 'rds'],
+  'notification-sns': ['notification', 'sns'],
+  'secrets-k8s': ['secrets'],
+  'tooling-k8s': ['tooling'],
+};
+
+const TOOLS = ['Jenkins', 'SonarQube', 'Trivy', 'Registry', 'Prometheus', 'Grafana', 'Loki'];
+const HOP_MS = 2200;
+
+export function ArchitectureExplorer() {
+  const [journeyId, setJourneyId] = useState('overview');
+  const [hop, setHop] = useState(0);
+  const health = useHealth();
+  const journey = JOURNEYS.find((j) => j.id === journeyId) ?? JOURNEYS[0];
+
+  useEffect(() => {
+    setHop(0);
+  }, [journeyId]);
+
+  useEffect(() => {
+    const t = setInterval(() => setHop((h) => (h + 1) % journey.hops.length), HOP_MS);
+    return () => clearInterval(t);
+  }, [journey]);
+
+  const focused = journey.id !== 'overview';
+  const onEdges = useMemo(() => new Set(journey.hops.flatMap((h) => h.edges)), [journey]);
+  const currentEdges = useMemo(() => new Set(journey.hops[hop]?.edges ?? []), [journey, hop]);
+  const onNodes = useMemo(() => new Set([...onEdges].flatMap((e) => EDGE_NODES[e] ?? [])), [onEdges]);
+  const animatedEdges = focused ? [...onEdges] : [...currentEdges];
+
+  const statusColor = (n: Node) => {
+    if (!n.health) return null;
+    const s = health?.services[n.health]?.status;
+    return s === 'up' ? '#10b981' : s === 'down' ? '#ef4444' : '#cbd5e1';
+  };
+
+  return (
+    <div>
+      <div className="ss-tabs" role="tablist" aria-label="Request journeys">
+        {JOURNEYS.map((j) => (
+          <button key={j.id} role="tab" aria-selected={j.id === journeyId} className="ss-tab" onClick={() => setJourneyId(j.id)}>
+            <Icon name={j.icon} size={15} /> {j.label}
+          </button>
+        ))}
+      </div>
+
+      <div className="ss-explorer">
+        <div className={`ss-card ss-topo ${focused ? 'is-focused' : ''}`}>
+          <svg viewBox="0 0 990 640" role="img" aria-labelledby="topo-title topo-desc">
+            <title id="topo-title">SecureShop deployment topology on AWS</title>
+            <desc id="topo-desc">
+              Shoppers reach an Ingress on a Kubernetes cluster. The frontend and API gateway route to six microservices backed by
+              Amazon RDS, Redis and Amazon SNS. A tooling host runs Jenkins, SonarQube, Trivy, a registry and monitoring.
+            </desc>
+            <defs>
+              <linearGradient id="pkt" x1="0" x2="1">
+                <stop offset="0" stopColor="#0ea5a4" />
+                <stop offset="1" stopColor="#4f46e5" />
+              </linearGradient>
+              <filter id="soft" x="-20%" y="-20%" width="140%" height="160%">
+                <feDropShadow dx="0" dy="3" stdDeviation="4" floodColor="#0f172a" floodOpacity="0.08" />
+              </filter>
+              {Object.entries(EDGES).map(([id, d]) => (
+                <path key={id} id={`e-${id}`} d={d} />
+              ))}
+            </defs>
+
+            {/* boundaries */}
+            <rect x={150} y={10} width={834} height={534} rx={18} fill="#fbfcfe" stroke="#e2e8f0" strokeDasharray="6 6" />
+            <text x={168} y={32} fontSize={11.5} fontWeight={700} fill="#94a3b8" letterSpacing="0.06em">
+              AWS · us-east-1 · VPC
+            </text>
+            <rect x={172} y={44} width={570} height={486} rx={16} fill="#f5f7ff" stroke="#c7d2fe" />
+            <text x={190} y={66} fontSize={11.5} fontWeight={700} fill="#6366f1" letterSpacing="0.04em">
+              KUBERNETES · kubeadm · 1 control plane + 2 workers
+            </text>
+
+            {/* edges */}
+            {Object.keys(EDGES).map((id) => {
+              const on = onEdges.has(id) || !focused;
+              return (
+                <g key={id} className={`edge ${on ? 'is-on' : ''}`}>
+                  <path
+                    d={EDGES[id]}
+                    style={
+                      currentEdges.has(id)
+                        ? { stroke: '#0ea5a4', strokeWidth: 3 }
+                        : id === 'secrets-k8s' || id === 'tooling-k8s'
+                          ? { strokeDasharray: '4 5' }
+                          : undefined
+                    }
+                  />
+                </g>
+              );
+            })}
+
+            {/* moving packets */}
+            {animatedEdges.map((id, k) => (
+              <circle key={`${journeyId}-${id}`} r={currentEdges.has(id) ? 5.5 : 4} fill={currentEdges.has(id) ? '#f59e0b' : 'url(#pkt)'}>
+                <animateMotion dur={currentEdges.has(id) ? '1.1s' : '1.9s'} repeatCount="indefinite" begin={`${(k % 5) * 0.25}s`}>
+                  <mpath href={`#e-${id}`} />
+                </animateMotion>
+              </circle>
+            ))}
+
+            {/* nodes */}
+            {NODES.map((n) => {
+              const s = KIND_STYLE[n.kind];
+              const dot = statusColor(n);
+              const on = !focused || onNodes.has(n.id);
+              return (
+                <g key={n.id} className={`node ${on ? 'is-on' : ''}`} filter="url(#soft)">
+                  <rect x={n.x} y={n.y} width={n.w} height={n.h} rx={12} fill={s.fill} stroke={s.stroke} strokeWidth={1.4} />
+                  <rect x={n.x} y={n.y + 12} width={3} height={n.h - 24} rx={1.5} fill={s.tag} />
+                  <text x={n.x + 14} y={n.y + n.h / 2 - 3} fontSize={13} fontWeight={700} fill={s.text} fontFamily="var(--mono)">
+                    {n.label}
+                  </text>
+                  <text x={n.x + 14} y={n.y + n.h / 2 + 13} fontSize={10.5} fill={s.sub}>
+                    {n.sub}
+                  </text>
+                  {dot && (
+                    <circle cx={n.x + n.w - 12} cy={n.y + 12} r={4.5} fill={dot}>
+                      <title>{health?.services[n.health ?? '']?.status ?? 'unknown'}</title>
+                    </circle>
+                  )}
+                </g>
+              );
+            })}
+
+            {/* tooling host */}
+            <g className={`node ${!focused ? 'is-on' : ''}`}>
+              <rect x={14} y={572} width={970} height={62} rx={14} fill="#0b1120" />
+              <text x={32} y={597} fontSize={11.5} fontWeight={700} fill="#5eead4" letterSpacing="0.05em">
+                TOOLING HOST
+              </text>
+              <text x={32} y={615} fontSize={10.5} fill="#94a3b8">
+                Elastic IP · NGINX proxy
+              </text>
+              {TOOLS.map((t, i) => (
+                <g key={t}>
+                  <rect x={190 + i * 112} y={586} width={102} height={34} rx={9} fill="#1c2740" />
+                  <text x={241 + i * 112} y={607} textAnchor="middle" fontSize={12} fontWeight={600} fill="#e2e8f0">
+                    {t}
+                  </text>
+                </g>
+              ))}
+            </g>
+            <text x={464} y={556} fontSize={10.5} fill="#64748b">
+              deploy · scrape metrics · ship logs
+            </text>
+          </svg>
+          <div className="ss-legend">
+            <span>
+              <i style={{ background: '#4f46e5' }} /> Edge &amp; gateway
+            </span>
+            <span>
+              <i style={{ background: '#fff', border: '1px solid #c7d2fe' }} /> Microservice (2–3 pods)
+            </span>
+            <span>
+              <i style={{ background: '#5eead4' }} /> In-cluster data
+            </span>
+            <span>
+              <i style={{ background: '#fcd34d' }} /> AWS managed
+            </span>
+            <span>
+              <i style={{ background: '#10b981', borderRadius: '50%' }} /> Live health
+            </span>
+          </div>
+        </div>
+
+        <aside className="ss-card ss-journey" aria-live="polite">
+          <span className="ss-eyebrow">
+            <Icon name={journey.icon} size={14} /> {journey.label}
+          </span>
+          <p className="ss-muted" style={{ margin: '6px 0 0', fontSize: 14 }}>
+            {journey.summary}
+          </p>
+          <ol>
+            {journey.hops.map((h, i) => (
+              <li key={h.title} className={i === hop ? 'is-active' : ''} onMouseEnter={() => setHop(i)}>
+                <span>
+                  <strong>{h.title}</strong>
+                  {h.body}
+                </span>
+              </li>
+            ))}
+          </ol>
+        </aside>
+      </div>
+    </div>
+  );
+}
