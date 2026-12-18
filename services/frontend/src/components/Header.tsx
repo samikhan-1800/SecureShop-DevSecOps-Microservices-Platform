@@ -75,7 +75,7 @@ export function Header() {
               <span className="ss-avatar" title={`${user.name} · ${user.email}`} data-testid="user-avatar">
                 {initials(user.name)}
               </span>
-              <button
+              <button type="button"
                 className="ss-btn ss-btn--ghost ss-btn--sm"
                 onClick={() => void logout()}
                 data-testid="logout"

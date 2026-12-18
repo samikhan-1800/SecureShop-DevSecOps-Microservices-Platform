@@ -1,5 +1,6 @@
 'use client';
 
+import servicesData from '@/data/services.json';
 import { useHealth } from '@/lib/useHealth';
 import { Icon, type IconName } from './Icon';
 
@@ -13,71 +14,8 @@ interface ServiceInfo {
   meta: string[];
 }
 
-const SERVICES: ServiceInfo[] = [
-  {
-    name: 'frontend',
-    icon: 'grid',
-    tone: '',
-    role: 'Next.js storefront. Server-rendered pages with strict security headers.',
-    meta: [':3000', 'Next.js 16', 'HPA 2→4'],
-  },
-  {
-    name: 'api-gateway',
-    key: 'api-gateway',
-    icon: 'shield-check',
-    tone: '',
-    role: 'The only public API. Handles JWT sessions, rate limiting and header sanitising, and proxies to services.',
-    meta: [':8080', 'Express', 'HPA 2→4'],
-  },
-  {
-    name: 'auth-service',
-    key: 'auth',
-    icon: 'lock',
-    tone: 'ss-icon-tile--teal',
-    role: 'Sign-up and sign-in. Stores bcrypt password hashes and issues signed tokens.',
-    meta: [':3001', 'Postgres · auth', 'Prisma'],
-  },
-  {
-    name: 'product-service',
-    key: 'product',
-    icon: 'package',
-    tone: 'ss-icon-tile--teal',
-    role: 'The product catalogue: search, categories and the source of truth for prices and stock.',
-    meta: [':3002', 'Postgres · catalog', 'Prisma'],
-  },
-  {
-    name: 'cart-service',
-    key: 'cart',
-    icon: 'bag',
-    tone: 'ss-icon-tile--amber',
-    role: 'Per-user baskets. Prices are re-read from product-service on every change.',
-    meta: [':3003', 'Redis', 'HPA 2→3'],
-  },
-  {
-    name: 'order-service',
-    key: 'order',
-    icon: 'list',
-    tone: 'ss-icon-tile--amber',
-    role: 'Runs the checkout saga: snapshot the cart, persist the order, charge, clear the cart, notify.',
-    meta: [':3004', 'Postgres · orders', 'Prisma'],
-  },
-  {
-    name: 'payment-service',
-    key: 'payment',
-    icon: 'card',
-    tone: '',
-    role: 'Card authorisation simulator: Luhn and expiry checks, and declines on demand. Card numbers are never stored.',
-    meta: [':3005', 'stateless', 'HPA 2→3'],
-  },
-  {
-    name: 'notification-service',
-    key: 'notification',
-    icon: 'bell',
-    tone: 'ss-icon-tile--teal',
-    role: 'Order confirmations published to Amazon SNS. Best-effort and never blocks checkout.',
-    meta: [':3006', 'Amazon SNS', 'HPA 2→3'],
-  },
-];
+/** Service catalogue content lives in src/data/services.json. */
+const SERVICES = servicesData as unknown as ServiceInfo[];
 
 /** Live service catalogue: polls the gateway's aggregated /api/health so the chaos demo is visible as it happens. */
 export function HealthBoard() {

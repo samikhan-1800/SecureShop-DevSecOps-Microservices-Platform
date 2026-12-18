@@ -203,7 +203,7 @@ export function ArchitectureExplorer() {
     <div>
       <div className="ss-tabs" role="tablist" aria-label="Request journeys">
         {JOURNEYS.map((j) => (
-          <button key={j.id} role="tab" aria-selected={j.id === journeyId} className="ss-tab" onClick={() => setJourneyId(j.id)}>
+          <button type="button" key={j.id} role="tab" aria-selected={j.id === journeyId} className="ss-tab" onClick={() => setJourneyId(j.id)}>
             <Icon name={j.icon} size={15} /> {j.label}
           </button>
         ))}

@@ -93,14 +93,14 @@ export default function CartPage() {
                 </div>
                 <div className="ss-row" style={{ marginTop: 10 }}>
                   <div className="ss-stepper">
-                    <button
+                    <button type="button"
                       aria-label={`Decrease ${item.name}`}
                       onClick={async () => apply(await api.setQuantity(item.productId, item.quantity - 1))}
                     >
                       −
                     </button>
                     <span data-testid="line-qty">{item.quantity}</span>
-                    <button
+                    <button type="button"
                       aria-label={`Increase ${item.name}`}
                       disabled={item.quantity >= 10}
                       onClick={async () => apply(await api.setQuantity(item.productId, item.quantity + 1))}
@@ -108,7 +108,7 @@ export default function CartPage() {
                       +
                     </button>
                   </div>
-                  <button className="ss-link-btn" onClick={async () => apply(await api.removeItem(item.productId))}>
+                  <button type="button" className="ss-link-btn" onClick={async () => apply(await api.removeItem(item.productId))}>
                     Remove
                   </button>
                 </div>

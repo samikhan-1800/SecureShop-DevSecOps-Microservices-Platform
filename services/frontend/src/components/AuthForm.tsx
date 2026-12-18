@@ -96,7 +96,7 @@ export function AuthForm({ mode }: { mode: 'login' | 'signup' }) {
               <Icon name="x" size={18} /> {errorMessage(error)}
             </div>
           )}
-          <button className="ss-btn ss-btn--primary ss-btn--lg ss-btn--block" disabled={busy} data-testid="auth-submit">
+          <button type="submit" className="ss-btn ss-btn--primary ss-btn--lg ss-btn--block" disabled={busy} data-testid="auth-submit">
             {busy ? (
               <>
                 <Icon name="loader" size={17} className="ss-spin" /> Please wait…

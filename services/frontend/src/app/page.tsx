@@ -181,7 +181,7 @@ export default function CatalogPage() {
         <div className="ss-toolbar">
           <div className="ss-chips" role="group" aria-label="Filter by category">
             {['', ...categories].map((c) => (
-              <button key={c || 'all'} className="ss-chip" aria-pressed={category === c} onClick={() => setCategory(c)}>
+              <button type="button" key={c || 'all'} className="ss-chip" aria-pressed={category === c} onClick={() => setCategory(c)}>
                 {c || 'All products'}
               </button>
             ))}
@@ -202,7 +202,7 @@ export default function CatalogPage() {
             <p className="ss-muted" style={{ margin: 0 }}>
               Try another word, or clear the category filter.
             </p>
-            <button
+            <button type="button"
               className="ss-btn"
               onClick={() => {
                 setQuery('');

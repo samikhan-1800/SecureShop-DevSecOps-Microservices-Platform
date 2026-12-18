@@ -31,7 +31,7 @@ export function ProductCard({ product, index = 0 }: { product: Product; index?: 
         <p className="ss-product__desc">{product.description}</p>
         <div className="ss-product__foot">
           <span className="ss-price">{formatPrice(product.priceCents)}</span>
-          <button
+          <button type="button"
             className="ss-btn ss-btn--sm ss-btn--primary"
             disabled={busy || soldOut}
             data-testid="add-to-cart"

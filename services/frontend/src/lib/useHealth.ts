@@ -9,10 +9,14 @@ export function useHealth(intervalMs = 5000): PlatformHealth | null {
   const [health, setHealth] = useState<PlatformHealth | null>(null);
   useEffect(() => {
     let alive = true;
-    const tick = () =>
-      api.health().then((h) => {
-        if (alive) setHealth(h);
-      });
+    const tick = () => {
+      api
+        .health()
+        .then((h) => {
+          if (alive) setHealth(h);
+        })
+        .catch(() => undefined);
+    };
     tick();
     const timer = setInterval(tick, intervalMs);
     return () => {

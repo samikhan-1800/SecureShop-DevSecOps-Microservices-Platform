@@ -70,7 +70,7 @@ export default function ProductPage() {
             </span>
           </div>
           <div className="ss-row">
-            <button
+            <button type="button"
               className="ss-btn ss-btn--primary ss-btn--lg"
               disabled={busy || !inStock}
               data-testid="add-to-cart"

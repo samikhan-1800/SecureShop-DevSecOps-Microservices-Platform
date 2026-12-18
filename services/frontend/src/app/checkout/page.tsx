@@ -162,7 +162,7 @@ export default function CheckoutPage() {
               <Icon name="x" size={18} /> {errorMessage(failure)}
             </div>
           )}
-          <button className="ss-btn ss-btn--primary ss-btn--lg ss-btn--block" disabled={submitting} data-testid="place-order">
+          <button type="submit" className="ss-btn ss-btn--primary ss-btn--lg ss-btn--block" disabled={submitting} data-testid="place-order">
             {submitting ? (
               <>
                 <Icon name="loader" size={17} className="ss-spin" /> Processing…
