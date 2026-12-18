@@ -5,6 +5,7 @@ import { useEffect, useState } from 'react';
 import { Assurance, CheckoutSteps } from '@/components/CheckoutBits';
 import { Icon } from '@/components/Icon';
 import { Lottie } from '@/components/Lottie';
+import { ProductThumb } from '@/components/ProductArt';
 import { useShop } from '@/components/Providers';
 import { api, ApiError } from '@/lib/api';
 import { cardBrand, formatCardNumber, formatExpiry, TEST_CARD, validateCard, type CardForm } from '@/lib/card';
@@ -178,7 +179,8 @@ export default function CheckoutPage() {
         <aside className="ss-card ss-card--pad ss-summary">
           <h2 className="ss-h3">Order summary</h2>
           {cart.items.map((i) => (
-            <div key={i.productId} className="ss-summary__row">
+            <div key={i.productId} className="ss-summary__row ss-summary__row--item">
+              <ProductThumb productId={i.productId} />
               <span>
                 {i.quantity} × {i.name}
               </span>

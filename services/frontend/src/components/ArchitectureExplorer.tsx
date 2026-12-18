@@ -139,12 +139,12 @@ const JOURNEYS: Journey[] = [
 ];
 
 const KIND_STYLE: Record<Kind, { fill: string; stroke: string; text: string; sub: string; tag: string }> = {
-  user: { fill: '#ffffff', stroke: '#cbd5e1', text: '#0f172a', sub: '#64748b', tag: '#94a3b8' },
-  edge: { fill: '#eef2ff', stroke: '#a5b4fc', text: '#3730a3', sub: '#6366f1', tag: '#4f46e5' },
-  app: { fill: '#4f46e5', stroke: '#4338ca', text: '#ffffff', sub: '#c7d2fe', tag: '#a5b4fc' },
-  svc: { fill: '#ffffff', stroke: '#c7d2fe', text: '#0f172a', sub: '#64748b', tag: '#4f46e5' },
-  data: { fill: '#f0fdfa', stroke: '#5eead4', text: '#0f766e', sub: '#0d9488', tag: '#0ea5a4' },
-  aws: { fill: '#fffbeb', stroke: '#fcd34d', text: '#92400e', sub: '#b45309', tag: '#f59e0b' },
+  user: { fill: '#ffffff', stroke: '#d0d5dd', text: '#101828', sub: '#667085', tag: '#98a2b3' },
+  edge: { fill: '#f2f5fb', stroke: '#a9b8d6', text: '#13254d', sub: '#475467', tag: '#13254d' },
+  app: { fill: '#13254d', stroke: '#0a1630', text: '#ffffff', sub: '#b9c6e3', tag: '#f26b1d' },
+  svc: { fill: '#ffffff', stroke: '#d0d5dd', text: '#101828', sub: '#667085', tag: '#13254d' },
+  data: { fill: '#fef3f2', stroke: '#fecdca', text: '#b42318', sub: '#d92d20', tag: '#f04438' },
+  aws: { fill: '#fff8f2', stroke: '#fbc8a4', text: '#9a3c0a', sub: '#b8470b', tag: '#f26b1d' },
 };
 
 /** Which nodes an edge touches (derived from the edge id: "<from>-<to>"). */
@@ -196,7 +196,7 @@ export function ArchitectureExplorer() {
   const statusColor = (n: Node) => {
     if (!n.health) return null;
     const s = health?.services[n.health]?.status;
-    return s === 'up' ? '#10b981' : s === 'down' ? '#ef4444' : '#cbd5e1';
+    return s === 'up' ? '#12b76a' : s === 'down' ? '#f04438' : '#d0d5dd';
   };
 
   return (
@@ -219,11 +219,11 @@ export function ArchitectureExplorer() {
             </desc>
             <defs>
               <linearGradient id="pkt" x1="0" x2="1">
-                <stop offset="0" stopColor="#0ea5a4" />
-                <stop offset="1" stopColor="#4f46e5" />
+                <stop offset="0" stopColor="#f26b1d" />
+                <stop offset="1" stopColor="#13254d" />
               </linearGradient>
               <filter id="soft" x="-20%" y="-20%" width="140%" height="160%">
-                <feDropShadow dx="0" dy="3" stdDeviation="4" floodColor="#0f172a" floodOpacity="0.08" />
+                <feDropShadow dx="0" dy="3" stdDeviation="4" floodColor="#101828" floodOpacity="0.07" />
               </filter>
               {Object.entries(EDGES).map(([id, d]) => (
                 <path key={id} id={`e-${id}`} d={d} />
@@ -231,12 +231,12 @@ export function ArchitectureExplorer() {
             </defs>
 
             {/* boundaries */}
-            <rect x={150} y={10} width={834} height={534} rx={18} fill="#fbfcfe" stroke="#e2e8f0" strokeDasharray="6 6" />
-            <text x={168} y={32} fontSize={11.5} fontWeight={700} fill="#94a3b8" letterSpacing="0.06em">
+            <rect x={150} y={10} width={834} height={534} rx={18} fill="#fcfcfb" stroke="#d0d5dd" strokeDasharray="6 6" />
+            <text x={168} y={32} fontSize={11.5} fontWeight={700} fill="#667085" letterSpacing="0.06em">
               AWS · us-east-1 · VPC
             </text>
-            <rect x={172} y={44} width={570} height={486} rx={16} fill="#f5f7ff" stroke="#c7d2fe" />
-            <text x={190} y={66} fontSize={11.5} fontWeight={700} fill="#6366f1" letterSpacing="0.04em">
+            <rect x={172} y={44} width={570} height={486} rx={16} fill="#f7f9fc" stroke="#c9d3e8" />
+            <text x={190} y={66} fontSize={11.5} fontWeight={700} fill="#13254d" letterSpacing="0.04em">
               KUBERNETES · kubeadm · 1 control plane + 2 workers
             </text>
 
@@ -249,7 +249,7 @@ export function ArchitectureExplorer() {
                     d={EDGES[id]}
                     style={
                       currentEdges.has(id)
-                        ? { stroke: '#0ea5a4', strokeWidth: 3 }
+                        ? { stroke: '#f26b1d', strokeWidth: 3 }
                         : id === 'secrets-k8s' || id === 'tooling-k8s'
                           ? { strokeDasharray: '4 5' }
                           : undefined
@@ -261,7 +261,7 @@ export function ArchitectureExplorer() {
 
             {/* moving packets */}
             {animatedEdges.map((id, k) => (
-              <circle key={`${journeyId}-${id}`} r={currentEdges.has(id) ? 5.5 : 4} fill={currentEdges.has(id) ? '#f59e0b' : 'url(#pkt)'}>
+              <circle key={`${journeyId}-${id}`} r={currentEdges.has(id) ? 5.5 : 4} fill={currentEdges.has(id) ? '#f26b1d' : 'url(#pkt)'}>
                 <animateMotion dur={currentEdges.has(id) ? '1.1s' : '1.9s'} repeatCount="indefinite" begin={`${(k % 5) * 0.25}s`}>
                   <mpath href={`#e-${id}`} />
                 </animateMotion>
@@ -277,7 +277,7 @@ export function ArchitectureExplorer() {
                 <g key={n.id} className={`node ${on ? 'is-on' : ''}`} filter="url(#soft)">
                   <rect x={n.x} y={n.y} width={n.w} height={n.h} rx={12} fill={s.fill} stroke={s.stroke} strokeWidth={1.4} />
                   <rect x={n.x} y={n.y + 12} width={3} height={n.h - 24} rx={1.5} fill={s.tag} />
-                  <text x={n.x + 14} y={n.y + n.h / 2 - 3} fontSize={13} fontWeight={700} fill={s.text} fontFamily="var(--mono)">
+                  <text x={n.x + 14} y={n.y + n.h / 2 - 3} fontSize={13} fontWeight={700} fill={s.text} fontFamily="var(--display)">
                     {n.label}
                   </text>
                   <text x={n.x + 14} y={n.y + n.h / 2 + 13} fontSize={10.5} fill={s.sub}>
@@ -294,41 +294,41 @@ export function ArchitectureExplorer() {
 
             {/* tooling host */}
             <g className={`node ${!focused ? 'is-on' : ''}`}>
-              <rect x={14} y={572} width={970} height={62} rx={14} fill="#0b1120" />
-              <text x={32} y={597} fontSize={11.5} fontWeight={700} fill="#5eead4" letterSpacing="0.05em">
+              <rect x={14} y={572} width={970} height={62} rx={14} fill="#f2f5fb" stroke="#c9d3e8" />
+              <text x={32} y={597} fontSize={11.5} fontWeight={700} fill="#13254d" letterSpacing="0.05em">
                 TOOLING HOST
               </text>
-              <text x={32} y={615} fontSize={10.5} fill="#94a3b8">
+              <text x={32} y={615} fontSize={10.5} fill="#667085">
                 Elastic IP · NGINX proxy
               </text>
               {TOOLS.map((t, i) => (
                 <g key={t}>
-                  <rect x={190 + i * 112} y={586} width={102} height={34} rx={9} fill="#1c2740" />
-                  <text x={241 + i * 112} y={607} textAnchor="middle" fontSize={12} fontWeight={600} fill="#e2e8f0">
+                  <rect x={190 + i * 112} y={586} width={102} height={34} rx={9} fill="#ffffff" stroke="#d0d5dd" />
+                  <text x={241 + i * 112} y={607} textAnchor="middle" fontSize={12} fontWeight={600} fill="#13254d">
                     {t}
                   </text>
                 </g>
               ))}
             </g>
-            <text x={464} y={556} fontSize={10.5} fill="#64748b">
+            <text x={464} y={556} fontSize={10.5} fill="#667085">
               deploy · scrape metrics · ship logs
             </text>
           </svg>
           <div className="ss-legend">
             <span>
-              <i style={{ background: '#4f46e5' }} /> Edge &amp; gateway
+              <i style={{ background: '#13254d' }} /> Edge &amp; gateway
             </span>
             <span>
-              <i style={{ background: '#fff', border: '1px solid #c7d2fe' }} /> Microservice (2–3 pods)
+              <i style={{ background: '#fff', border: '1px solid #d0d5dd' }} /> Microservice (2–3 pods)
             </span>
             <span>
-              <i style={{ background: '#5eead4' }} /> In-cluster data
+              <i style={{ background: '#f04438' }} /> In-cluster data
             </span>
             <span>
-              <i style={{ background: '#fcd34d' }} /> AWS managed
+              <i style={{ background: '#f26b1d' }} /> AWS managed
             </span>
             <span>
-              <i style={{ background: '#10b981', borderRadius: '50%' }} /> Live health
+              <i style={{ background: '#12b76a', borderRadius: '50%' }} /> Live health
             </span>
           </div>
         </div>

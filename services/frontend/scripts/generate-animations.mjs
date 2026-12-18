@@ -14,20 +14,20 @@ const hex = (h) => [...rgb(h), 1];
 
 // Design tokens: indigo primary, teal secondary, amber highlight, slate neutrals.
 const P = {
-  primary: '#4F46E5',
-  primaryDeep: '#3730A3',
-  primaryLight: '#818CF8',
-  primarySoft: '#E0E7FF',
-  teal: '#0EA5A4',
-  tealLight: '#5EEAD4',
-  tealSoft: '#CCFBF1',
-  amber: '#F59E0B',
-  amberLight: '#FCD34D',
-  navy: '#0B1120',
-  slate: '#334155',
-  line: '#CBD5E1',
+  primary: '#13254D',
+  primaryDeep: '#0A1630',
+  primaryLight: '#5B77B5',
+  primarySoft: '#E3E9F5',
+  teal: '#F26B1D',
+  tealLight: '#FDAC74',
+  tealSoft: '#FFE7D6',
+  amber: '#FDB022',
+  amberLight: '#FEC84B',
+  navy: '#0A1630',
+  slate: '#475467',
+  line: '#D0D5DD',
   white: '#FFFFFF',
-  success: '#10B981',
+  success: '#12B76A',
 };
 const C = Object.fromEntries(Object.entries(P).map(([k, v]) => [k, hex(v)]));
 

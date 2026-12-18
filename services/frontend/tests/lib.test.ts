@@ -1,5 +1,6 @@
 import { cardBrand, formatCardNumber, formatExpiry, validateCard, TEST_CARD } from '../src/lib/card';
 import { errorMessage, formatPrice, initials, pluralize, shortId } from '../src/lib/format';
+import { categoryImage, productImage } from '../src/lib/productImages';
 
 describe('format', () => {
   it('formats prices from cents', () => {
@@ -52,5 +53,26 @@ describe('card input', () => {
       'name',
       'number',
     ]);
+  });
+});
+
+describe('productImages', () => {
+  it('resolves a photo by catalogue id or by cart productId', () => {
+    expect(productImage({ id: '0b8e4f1a-6c2d-4e9b-8f3a-000000000001' })).toBe('/products/aud-hal-01.webp');
+    expect(productImage({ productId: '0b8e4f1a-6c2d-4e9b-8f3a-000000000010' })).toBe('/products/wrk-key-01.webp');
+  });
+
+  it('falls back to a known SKU, case-insensitively', () => {
+    expect(productImage({ id: 'unknown', sku: 'OUT-CAN-01' })).toBe('/products/out-can-01.webp');
+  });
+
+  it('returns null when there is no photo', () => {
+    expect(productImage({ sku: 'NEW-SKU-99' })).toBeNull();
+    expect(productImage({})).toBeNull();
+  });
+
+  it('has a cover photo per category', () => {
+    expect(categoryImage('Audio')).toBe('/products/aud-hal-01.webp');
+    expect(categoryImage('Garden')).toBeNull();
   });
 });

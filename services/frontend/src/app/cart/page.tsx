@@ -9,6 +9,7 @@ import { ProductArt } from '@/components/ProductArt';
 import { useShop } from '@/components/Providers';
 import { api } from '@/lib/api';
 import { formatPrice, pluralize } from '@/lib/format';
+import { productImage } from '@/lib/productImages';
 import type { Cart } from '@/lib/types';
 
 export default function CartPage() {
@@ -83,7 +84,7 @@ export default function CartPage() {
         <section className="ss-card ss-card--pad" data-testid="cart-items">
           {cart.items.map((item) => (
             <div key={item.productId} className="ss-line" data-testid="cart-line">
-              <ProductArt category={item.category} />
+              <ProductArt category={item.category} image={productImage(item)} alt="" />
               <div>
                 <Link href={`/products/${item.productId}`} className="ss-product__name">
                   {item.name}

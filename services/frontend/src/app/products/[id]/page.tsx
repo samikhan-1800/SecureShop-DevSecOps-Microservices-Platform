@@ -9,6 +9,7 @@ import { ProductArt, Stars } from '@/components/ProductArt';
 import { useShop } from '@/components/Providers';
 import { api } from '@/lib/api';
 import { formatPrice } from '@/lib/format';
+import { productImage } from '@/lib/productImages';
 import type { Product } from '@/lib/types';
 
 export default function ProductPage() {
@@ -48,11 +49,11 @@ export default function ProductPage() {
         <span>/</span>
         <span>{product.category}</span>
         <span>/</span>
-        <span style={{ color: 'var(--ink)' }}>{product.name}</span>
+        <span className="ss-crumbs__current">{product.name}</span>
       </nav>
       <div className="ss-detail">
-        <div className="ss-card ss-detail__media">
-          <ProductArt category={product.category} />
+        <div className="ss-detail__media">
+          <ProductArt category={product.category} image={productImage(product)} alt={product.name} eager />
         </div>
         <div className="ss-stack" style={{ gap: 18 }}>
           <span className="ss-eyebrow">{product.category}</span>

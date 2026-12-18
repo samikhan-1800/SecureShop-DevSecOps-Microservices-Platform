@@ -44,7 +44,7 @@ const K8S: { icon: IconName; title: string; body: string }[] = [
 ];
 
 const IAC: { icon: IconName; tool: string; body: string }[] = [
-  { icon: 'cloud', tool: 'Terraform', body: 'Builds the VPC, EC2 nodes, RDS, IAM, SNS, Secrets Manager and the power-schedule Step Function.' },
+  { icon: 'cloud', tool: 'Terraform', body: 'Builds the VPC, EC2 nodes, RDS, IAM, SNS, Secrets Manager and the power schedule. State lives in a versioned, encrypted S3 bucket with a DynamoDB lock.' },
   { icon: 'terminal', tool: 'Ansible', body: 'Bootstraps kubeadm, ingress and monitoring agents, then Jenkins, SonarQube, the registry and Grafana.' },
   { icon: 'git', tool: 'Jenkins', body: 'A multibranch job per service, all using one versioned shared-library pipeline.' },
   { icon: 'eye', tool: 'Observe', body: 'Prometheus, Loki and Grafana with alert rules for service and node outages, error rates, latency and disk space.' },
@@ -53,11 +53,11 @@ const IAC: { icon: IconName; tool: string; body: string }[] = [
 export default function ArchitecturePage() {
   const tooling = (process.env.TOOLING_URL ?? '').replace(/\/$/, '');
   const version = process.env.APP_VERSION ?? 'dev';
-  const tools: { name: string; path: string; desc: string; icon: IconName }[] = [
-    { name: 'Jenkins', path: '/jenkins/', desc: 'CI/CD pipelines for all 8 services', icon: 'git' },
-    { name: 'SonarQube', path: '/sonarqube/', desc: 'Code quality and security gate', icon: 'gauge' },
-    { name: 'Grafana', path: '/grafana/', desc: 'Service, cluster, RDS and log dashboards', icon: 'activity' },
-    { name: 'Prometheus', path: '/prometheus/', desc: 'Raw metrics and alert rules', icon: 'zap' },
+  const tools: { name: string; path: string; desc: string; icon: IconName; brand: string }[] = [
+    { name: 'Jenkins', path: '/jenkins/', desc: 'Multibranch CI/CD pipelines for all 8 services', icon: 'git', brand: 'jenkins' },
+    { name: 'SonarQube', path: '/sonarqube/', desc: 'Static analysis and the quality gate', icon: 'gauge', brand: 'sonar' },
+    { name: 'Grafana', path: '/grafana/', desc: 'Service, cluster, RDS and log dashboards', icon: 'activity', brand: 'grafana' },
+    { name: 'Prometheus', path: '/prometheus/', desc: 'Metrics, targets and alert rules', icon: 'zap', brand: 'prometheus' },
   ];
 
   return (
@@ -74,7 +74,7 @@ export default function ArchitecturePage() {
             <p className="ss-lead">
               Eight microservices on a self-managed Kubernetes cluster, provisioned by Terraform, configured by Ansible and
               shipped by Jenkins. Every change is tested, scanned and verified in a real browser before users see it. You are
-              looking at build <span className="ss-kbd" style={{ background: 'rgba(255,255,255,.08)', borderColor: 'rgba(255,255,255,.15)', color: '#e2e8f0' }}>{version.slice(0, 7)}</span>.
+              looking at build <span className="ss-kbd">{version.slice(0, 7)}</span>.
             </p>
             <div className="ss-arch-stats">
               <div>
@@ -115,7 +115,7 @@ export default function ArchitecturePage() {
           <div className="ss-section__head">
             <div>
               <span className="ss-eyebrow">01 · DevSecOps pipeline</span>
-              <h2 className="ss-h2" style={{ marginTop: 10 }}>
+              <h2 className="ss-h2">
                 Every push runs this pipeline
               </h2>
               <p className="ss-muted" style={{ margin: '10px 0 0' }}>
@@ -131,7 +131,7 @@ export default function ArchitecturePage() {
           <div className="ss-section__head">
             <div>
               <span className="ss-eyebrow">02 · Topology &amp; data flow</span>
-              <h2 className="ss-h2" style={{ marginTop: 10 }}>
+              <h2 className="ss-h2">
                 How a request moves through the microservices
               </h2>
               <p className="ss-muted" style={{ margin: '10px 0 0' }}>
@@ -146,7 +146,7 @@ export default function ArchitecturePage() {
           <div className="ss-section__head">
             <div>
               <span className="ss-eyebrow">03 · Microservices</span>
-              <h2 className="ss-h2" style={{ marginTop: 10 }}>
+              <h2 className="ss-h2">
                 Live service health
               </h2>
               <p className="ss-muted" style={{ margin: '10px 0 0' }}>
@@ -162,7 +162,7 @@ export default function ArchitecturePage() {
           <div className="ss-section__head">
             <div>
               <span className="ss-eyebrow">04 · Kubernetes</span>
-              <h2 className="ss-h2" style={{ marginTop: 10 }}>
+              <h2 className="ss-h2">
                 Built to survive failure
               </h2>
             </div>
@@ -184,7 +184,7 @@ export default function ArchitecturePage() {
           <div className="ss-section__head">
             <div>
               <span className="ss-eyebrow">05 · Infrastructure as code</span>
-              <h2 className="ss-h2" style={{ marginTop: 10 }}>
+              <h2 className="ss-h2">
                 One command from an empty AWS account
               </h2>
               <p className="ss-muted" style={{ margin: '10px 0 0' }}>
@@ -198,7 +198,7 @@ export default function ArchitecturePage() {
               <div key={s.tool} className="ss-iac__step">
                 <span className="ss-iac__num">STEP {String(i + 1).padStart(2, '0')}</span>
                 <span className="ss-row" style={{ gap: 10 }}>
-                  <span className="ss-icon-tile ss-icon-tile--teal" style={{ width: 38, height: 38 }}>
+                  <span className="ss-icon-tile ss-icon-tile--navy" style={{ width: 38, height: 38 }}>
                     <Icon name={s.icon} size={18} />
                   </span>
                   <h3 className="ss-h3">{s.tool}</h3>
@@ -213,7 +213,7 @@ export default function ArchitecturePage() {
           <div className="ss-section__head">
             <div>
               <span className="ss-eyebrow">06 · DevSecOps tooling</span>
-              <h2 className="ss-h2" style={{ marginTop: 10 }}>
+              <h2 className="ss-h2">
                 Open the real tools
               </h2>
             </div>
@@ -223,19 +223,23 @@ export default function ArchitecturePage() {
               {tools.map((t) => (
                 <a
                   key={t.name}
-                  className="ss-card ss-card--hover ss-tool"
+                  className={`ss-tool ss-tool--${t.brand}`}
                   href={`${tooling}${t.path}`}
                   target="_blank"
                   rel="noreferrer"
                   data-testid="tool-link"
                 >
-                  <span className="ss-icon-tile">
-                    <Icon name={t.icon} size={20} />
+                  <span className="ss-tool__head">
+                    <span className="ss-tool__logo">
+                      <Icon name={t.icon} size={20} />
+                    </span>
+                    <span className="ss-tool__go" aria-hidden>
+                      <Icon name="external" size={15} />
+                    </span>
                   </span>
-                  <strong>
-                    {t.name} <Icon name="external" size={16} />
-                  </strong>
-                  <span className="ss-muted">{t.desc}</span>
+                  <strong className="ss-tool__name">{t.name}</strong>
+                  <span className="ss-tool__desc">{t.desc}</span>
+                  <span className="ss-tool__path">{t.path}</span>
                 </a>
               ))}
             </div>

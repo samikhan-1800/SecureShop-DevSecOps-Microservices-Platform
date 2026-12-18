@@ -1,6 +1,7 @@
 import type { ReactNode } from 'react';
+import { productImage } from '@/lib/productImages';
 
-/** Illustrations drawn in code - no stock photos, consistent with the design system. */
+/** Fallback illustrations, drawn in code, for products without a photo. */
 const glyphs: Record<string, ReactNode> = {
   Audio: (
     <svg viewBox="0 0 100 100" fill="none" stroke="currentColor" strokeWidth="5.5" strokeLinecap="round">
@@ -44,13 +45,47 @@ const fallback = (
   </svg>
 );
 
-export function ProductArt({ category, children, className = '' }: { category: string; accent?: string; children?: ReactNode; className?: string }) {
-  // Tone comes from the design system per category (.ss-art--<Category>), not from the stored accent colour.
+export function ProductArt({
+  category,
+  image,
+  alt = '',
+  children,
+  className = '',
+  eager = false,
+}: {
+  category: string;
+  /** Photo URL from lib/productImages; the category illustration is the fallback. */
+  image?: string | null;
+  alt?: string;
+  children?: ReactNode;
+  className?: string;
+  eager?: boolean;
+}) {
+  const tone = `ss-art--${category.replace(/[^A-Za-z]/g, '')}`;
+  if (image) {
+    return (
+      <div className={`ss-art ss-art--photo ${tone} ${className}`}>
+        {/* Static, pre-sized WebP from /public: next/image optimisation is not needed. */}
+        <img src={image} alt={alt} width={1200} height={900} loading={eager ? 'eager' : 'lazy'} decoding="async" />
+        {children}
+      </div>
+    );
+  }
   return (
-    <div className={`ss-art ss-art--${category.replace(/[^A-Za-z]/g, '')} ${className}`} aria-hidden>
+    <div className={`ss-art ${tone} ${className}`} aria-hidden>
       {glyphs[category] ?? fallback}
       {children}
     </div>
+  );
+}
+
+/** Small square photo for cart, checkout and order rows. */
+export function ProductThumb({ productId }: { productId: string }) {
+  const src = productImage({ productId });
+  return (
+    <span className="ss-thumb" aria-hidden>
+      {src && <img src={src} alt="" width={1200} height={900} loading="lazy" decoding="async" />}
+    </span>
   );
 }
 

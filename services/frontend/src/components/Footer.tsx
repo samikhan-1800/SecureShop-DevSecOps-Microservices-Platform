@@ -12,7 +12,7 @@ export function Footer() {
             <Link href="/" className="ss-logo" aria-label="SecureShop home">
               <Logo />
             </Link>
-            <p style={{ margin: '16px 0 0', maxWidth: '38ch', color: '#94a3b8' }}>
+            <p className="ss-footer__blurb">
               A microservices storefront where every release is tested, scanned and deployed automatically, then rolled back if
               it fails.
             </p>

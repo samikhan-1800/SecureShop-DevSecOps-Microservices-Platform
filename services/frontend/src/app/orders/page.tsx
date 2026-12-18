@@ -4,6 +4,7 @@ import Link from 'next/link';
 import { useEffect, useState } from 'react';
 import { EmptyState } from '@/components/EmptyState';
 import { Icon } from '@/components/Icon';
+import { ProductThumb } from '@/components/ProductArt';
 import { useShop } from '@/components/Providers';
 import { api } from '@/lib/api';
 import { errorMessage, formatDate, formatPrice, ORDER_STATUS_LABEL, shortId } from '@/lib/format';
@@ -98,7 +99,8 @@ export default function OrdersPage() {
             <ul className="ss-order__items">
               {o.items.map((i) => (
                 <li key={i.productId}>
-                  <span>
+                  <ProductThumb productId={i.productId} />
+                  <span className="ss-order__item-name">
                     {i.quantity} × {i.name}
                   </span>
                   <span>{formatPrice(i.unitPriceCents * i.quantity)}</span>

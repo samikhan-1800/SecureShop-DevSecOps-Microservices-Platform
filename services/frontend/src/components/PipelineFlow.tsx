@@ -1,6 +1,6 @@
 'use client';
 
-import { useEffect, useMemo, useRef, useState, type CSSProperties } from 'react';
+import { Fragment, useEffect, useMemo, useRef, useState } from 'react';
 import pipelineData from '@/data/pipeline.json';
 import { Icon, type IconName } from './Icon';
 
@@ -29,9 +29,20 @@ const PHASES = pipelineData as unknown as Phase[];
 
 const STAGES = PHASES.flatMap((p) => p.stages);
 const E2E = STAGES.findIndex((s) => s.name === 'Playwright E2E');
-const STEP_MS = 1300;
+const STEP_MS = 1400;
 
 type Status = 'queued' | 'running' | 'done' | 'failed' | 'skipped';
+type Link = 'idle' | 'flow' | 'done' | 'bad';
+
+const STATUS_LABEL: Record<Status, string> = {
+  queued: 'Queued',
+  running: 'Running',
+  done: 'Passed',
+  failed: 'Failed',
+  skipped: 'Skipped',
+};
+
+const STATUS_ICON: Partial<Record<Status, IconName>> = { running: 'loader', done: 'check', failed: 'x' };
 
 export function PipelineFlow({ service = 'frontend', sha = 'local' }: { service?: string; sha?: string }) {
   const [mode, setMode] = useState<'pass' | 'fail'>('pass');
@@ -39,6 +50,7 @@ export function PipelineFlow({ service = 'frontend', sha = 'local' }: { service?
   const [playing, setPlaying] = useState(true);
   const [selected, setSelected] = useState<number | null>(null);
   const timer = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const termRef = useRef<HTMLDivElement | null>(null);
 
   /** Stage indices that actually execute in this run, in order. */
   const order = useMemo(() => STAGES.map((_, i) => i).filter((i) => mode === 'fail' || !STAGES[i].onFailure), [mode]);
@@ -48,7 +60,7 @@ export function PipelineFlow({ service = 'frontend', sha = 'local' }: { service?
     if (!playing) return;
     timer.current = setTimeout(
       () => setCursor((c) => (c >= order.length ? 0 : c + 1)),
-      cursor >= order.length ? 4200 : STEP_MS,
+      cursor >= order.length ? 4500 : STEP_MS,
     );
     return () => {
       if (timer.current) clearTimeout(timer.current);
@@ -63,8 +75,22 @@ export function PipelineFlow({ service = 'frontend', sha = 'local' }: { service?
     return 'queued';
   };
 
+  /** State of the connector after physical stage i: skipped stages are transparent. */
+  const linkAfter = (i: number): Link => {
+    const prev = order.filter((k) => k <= i).pop();
+    const next = order.find((k) => k > i);
+    if (prev === undefined || next === undefined) return 'idle';
+    const ps = statusOf(prev);
+    const ns = statusOf(next);
+    const settled = ps === 'done' || ps === 'failed';
+    if (settled && ns === 'running') return ps === 'failed' ? 'bad' : 'flow';
+    if (settled && (ns === 'done' || ns === 'failed')) return 'done';
+    return 'idle';
+  };
+
   const focus = selected ?? order[Math.min(cursor, order.length - 1)];
   const focusStage = STAGES[focus];
+  const focusStatus = statusOf(focus);
 
   const log: Line[] = useMemo(() => {
     const lines: Line[] = [['info', `Started by GitHub push · ${service} @ ${sha.slice(0, 7)} · branch main`]];
@@ -75,10 +101,11 @@ export function PipelineFlow({ service = 'frontend', sha = 'local' }: { service?
       if (pos < cursor) src.slice(1).forEach((l) => lines.push([l[0], l[1].replaceAll('$SERVICE', service)]));
     });
     if (finished) lines.push(mode === 'fail' ? ['bad', 'Finished: FAILURE (rolled back)'] : ['ok', 'Finished: SUCCESS']);
-    return lines.slice(-9);
+    return lines.slice(-10);
   }, [cursor, order, mode, service, sha, finished]);
 
-  const progress = Math.min(cursor / order.length, 1);
+  const done = Math.min(cursor, order.length);
+  const progress = done / order.length;
   const restart = (m = mode) => {
     setMode(m);
     setCursor(0);
@@ -86,104 +113,145 @@ export function PipelineFlow({ service = 'frontend', sha = 'local' }: { service?
     setPlaying(true);
   };
 
-  const status = finished
-    ? mode === 'fail'
-      ? { cls: 'ss-pipe__status--bad', text: 'Failed, rolled back' }
-      : { cls: 'ss-pipe__status--ok', text: 'Passed, deployed' }
-    : { cls: '', text: `Running · stage ${cursor + 1}/${order.length}` };
+  let status = { cls: 'is-running', text: `Running · stage ${cursor + 1} of ${order.length}` };
+  if (finished) status = mode === 'fail' ? { cls: 'is-bad', text: 'Failed · rolled back' } : { cls: 'is-ok', text: 'Passed · deployed' };
 
   return (
     <div className="ss-pipe" data-testid="pipeline">
       <div className="ss-pipe__bar">
-        <span className="ss-pipe__lights" aria-hidden>
-          <i />
-          <i />
-          <i />
-        </span>
-        <span className="ss-pipe__title">jenkins › secureshop › {service} › main</span>
+        <div className="ss-pipe__crumbs">
+          <span className="ss-pipe__logo">
+            <Icon name="git" size={16} />
+          </span>
+          <span>jenkins</span>
+          <i>/</i>
+          <span>secureshop</span>
+          <i>/</i>
+          <b>{service}</b>
+          <i>/</i>
+          <span className="ss-pipe__branch">main</span>
+        </div>
         <span className={`ss-pipe__status ${status.cls}`} aria-live="polite">
-          {!finished && <Icon name="loader" size={13} className="ss-spin" />}
+          {finished ? <Icon name={mode === 'fail' ? 'x' : 'check'} size={13} strokeWidth={2.6} /> : <span className="ss-pipe__pulse" />}
           {status.text}
         </span>
         <span className="ss-spacer" />
-        <div className="ss-row" style={{ gap: 6 }}>
-          <button type="button" className="ss-btn ss-btn--dark ss-btn--sm" onClick={() => setPlaying((p) => !p)}>
-            <Icon name={playing ? 'pause' : 'play'} size={14} /> {playing ? 'Pause' : 'Play'}
+        <div className="ss-seg" role="group" aria-label="Run scenario">
+          <button type="button" aria-pressed={mode === 'pass'} onClick={() => restart('pass')}>
+            <Icon name="check" size={14} /> Green run
           </button>
-          <button type="button" className="ss-btn ss-btn--dark ss-btn--sm" onClick={() => restart()}>
-            <Icon name="refresh" size={14} /> Replay
+          <button type="button" aria-pressed={mode === 'fail'} onClick={() => restart('fail')}>
+            <Icon name="rollback" size={14} /> Failed E2E
           </button>
         </div>
+        <button type="button" className="ss-icon-btn" onClick={() => setPlaying((p) => !p)} aria-label={playing ? 'Pause' : 'Play'}>
+          <Icon name={playing ? 'pause' : 'play'} size={15} />
+        </button>
+        <button type="button" className="ss-icon-btn" onClick={() => restart()} aria-label="Replay">
+          <Icon name="refresh" size={15} />
+        </button>
       </div>
 
-      <div className="ss-pipe__track">
-        <div className="ss-pipe__phases">
-          {PHASES.map((phase) => (
-            <div
-              key={phase.name}
-              className="ss-pipe__phase"
-              style={{ gridColumn: `span ${phase.stages.length}`, '--n': phase.stages.length } as CSSProperties}
-            >
-              <span>{phase.name}</span>
-              <div className="ss-pipe__stages">
-                {phase.stages.map((s) => {
-                  const i = STAGES.indexOf(s);
-                  const st = statusOf(i);
-                  return (
-                    <button
-                      key={s.name}
-                      type="button"
-                      className={`ss-stage is-${st} ${selected === i ? 'is-selected' : ''}`}
-                      onClick={() => {
-                        setSelected(i);
-                        setPlaying(false);
-                      }}
-                      aria-label={`${s.name}: ${st}`}
-                    >
-                      <span className="ss-stage__icon">
-                        <Icon
-                          name={st === 'running' ? 'loader' : st === 'done' ? 'check' : st === 'failed' ? 'x' : s.icon}
-                          size={16}
-                          strokeWidth={2.2}
-                        />
-                      </span>
-                      <strong>{s.short}</strong>
-                      <small>{s.onFailure && st === 'skipped' ? 'on failure' : s.tool}</small>
-                    </button>
-                  );
-                })}
-              </div>
-            </div>
-          ))}
+      <div className="ss-pipe__meter" aria-hidden>
+        <div className="ss-pipe__meter-track">
+          <div className={`ss-pipe__meter-fill ${finished && mode === 'fail' ? 'is-bad' : ''}`} style={{ width: `${progress * 100}%` }} />
         </div>
-        <div className="ss-pipe__progress" aria-hidden>
-          <div style={{ width: `${progress * 100}%` }} />
-          <i style={{ left: `${progress * 100}%` }} />
+        <span>
+          {done}/{order.length} stages
+        </span>
+      </div>
+
+      <div className="ss-pipe__scroll">
+        <div className="ss-pipe__flow">
+          {PHASES.map((phase, pi) => {
+            const lastOfPhase = STAGES.indexOf(phase.stages[phase.stages.length - 1]);
+            return (
+              <Fragment key={phase.name}>
+                <section className="ss-pipe__phase">
+                  <header className="ss-pipe__phase-label">
+                    <span className="ss-pipe__phase-num">{pi + 1}</span>
+                    {phase.name}
+                  </header>
+                  <ol className="ss-pipe__stages">
+                    {phase.stages.map((s, si) => {
+                      const i = STAGES.indexOf(s);
+                      const st = statusOf(i);
+                      const stateIcon = STATUS_ICON[st];
+                      return (
+                        <li key={s.name} className="ss-pipe__cell">
+                          <button
+                            type="button"
+                            className={`ss-stage is-${st} ${focus === i ? 'is-focus' : ''}`}
+                            onClick={() => {
+                              setSelected(i);
+                              setPlaying(false);
+                            }}
+                            aria-label={`${s.name}: ${STATUS_LABEL[st]}`}
+                          >
+                            <span className="ss-stage__icon">
+                              <Icon name={s.icon} size={17} />
+                            </span>
+                            <span className="ss-stage__text">
+                              <strong title={s.name}>{s.short}</strong>
+                              <small title={s.tool}>{s.onFailure && st === 'skipped' ? 'on failure only' : s.tool}</small>
+                            </span>
+                            <span className="ss-stage__state" title={STATUS_LABEL[st]}>
+                              {stateIcon && (
+                                <Icon name={stateIcon} size={11} strokeWidth={3} className={st === 'running' ? 'ss-spin' : undefined} />
+                              )}
+                            </span>
+                          </button>
+                          {si < phase.stages.length - 1 && (
+                            <span className={`ss-link ss-link--v is-${linkAfter(i)}`} aria-hidden>
+                              <i />
+                            </span>
+                          )}
+                        </li>
+                      );
+                    })}
+                  </ol>
+                </section>
+                {pi < PHASES.length - 1 && (
+                  <span className={`ss-link ss-link--h is-${linkAfter(lastOfPhase)}`} aria-hidden>
+                    <i />
+                  </span>
+                )}
+              </Fragment>
+            );
+          })}
         </div>
       </div>
 
       <div className="ss-pipe__body">
         <div className="ss-pipe__detail">
-          <span className="ss-pipe__tool">
-            <Icon name={focusStage.icon} size={13} /> {focusStage.tool}
-          </span>
+          <div className="ss-row" style={{ gap: 8 }}>
+            <span className="ss-chip-static">
+              <Icon name={focusStage.icon} size={13} /> {focusStage.tool}
+            </span>
+            <span className={`ss-state-tag is-${focusStatus}`}>{STATUS_LABEL[focusStatus]}</span>
+          </div>
           <h3>{focusStage.name}</h3>
           <p>{focusStage.desc}</p>
-          <div className="ss-pipe__controls">
-            <button type="button" className={`ss-btn ss-btn--sm ${mode === 'pass' ? 'ss-btn--primary' : 'ss-btn--dark'}`} onClick={() => restart('pass')}>
-              <Icon name="check" size={14} /> Green run
-            </button>
-            <button type="button" className={`ss-btn ss-btn--sm ${mode === 'fail' ? 'ss-btn--primary' : 'ss-btn--dark'}`} onClick={() => restart('fail')}>
-              <Icon name="rollback" size={14} /> Simulate failed E2E
-            </button>
-          </div>
+          <p className="ss-pipe__hint">
+            <Icon name="eye" size={14} /> Click any stage to inspect it, or switch to <b>Failed E2E</b> to watch the automatic
+            rollback.
+          </p>
         </div>
-        <div className="ss-term" role="log" aria-label="Pipeline console output">
-          {log.map(([kind, text], i) => (
-            <div key={`${i}-${text}`} className={`t-${kind}`}>
-              {text}
-            </div>
-          ))}
+        <div className="ss-term" role="log" aria-label="Pipeline console output" ref={termRef}>
+          <div className="ss-term__head">
+            <span className="ss-term__dot" />
+            <span>Console output</span>
+            <span className="ss-spacer" />
+            <span className="ss-mono">{sha.slice(0, 7)}</span>
+          </div>
+          <div className="ss-term__body">
+            {log.map(([kind, text], i) => (
+              <div key={`${i}-${text}`} className={`t-${kind}`}>
+                <span className="ss-term__ln">{String(i + 1).padStart(2, '0')}</span>
+                <span>{text}</span>
+              </div>
+            ))}
+          </div>
         </div>
       </div>
     </div>
