@@ -62,6 +62,8 @@ spec:
               value: "3001"
             - name: SERVICE_NAME
               value: auth-service
+            - name: NOTIFICATION_SERVICE_URL
+              value: http://notification-service
             - name: DATABASE_URL
               valueFrom:
                 secretKeyRef:

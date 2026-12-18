@@ -129,7 +129,7 @@ export function Modal({
       <div className={`modal${size ? ` modal--${size}` : ''}`} role="dialog" aria-modal="true" aria-label={title} ref={ref}>
         <div className="modal__head">
           <h2>{title}</h2>
-          <button className="btn btn--ghost btn--sm btn--icon" onClick={onClose} aria-label="Close">
+          <button type="button" className="btn btn--ghost btn--sm btn--icon" onClick={onClose} aria-label="Close">
             <Icon name="x" size={16} />
           </button>
         </div>
@@ -205,7 +205,7 @@ export function ToastProvider({ children }: { children: ReactNode }) {
           <div key={t.id} className={`toast${t.tone === 'bad' ? ' toast--bad' : ''}`} data-testid="admin-toast">
             <Icon name={t.tone === 'ok' ? 'check' : 'alert'} size={16} />
             <span>{t.text}</span>
-            <button onClick={() => setToasts((x) => x.filter((y) => y.id !== t.id))} aria-label="Dismiss">
+            <button type="button" onClick={() => setToasts((x) => x.filter((y) => y.id !== t.id))} aria-label="Dismiss">
               <Icon name="x" size={14} />
             </button>
           </div>

@@ -78,7 +78,7 @@ export default function ProductsPage() {
           </div>
           <div className="seg" role="group" aria-label="Filter by status">
             {(['ALL', ...PRODUCT_STATUSES] as const).map((s) => (
-              <button key={s} aria-pressed={status === s} onClick={() => setStatus(s)}>
+              <button type="button" key={s} aria-pressed={status === s} onClick={() => setStatus(s)}>
                 {s === 'ALL' ? 'All' : PRODUCT_STATUS_LABEL[s]}
               </button>
             ))}

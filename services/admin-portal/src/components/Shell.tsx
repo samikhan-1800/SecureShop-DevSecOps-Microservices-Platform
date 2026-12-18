@@ -128,7 +128,7 @@ export function Shell({ children }: { children: ReactNode }) {
                   <b>{session.admin.name || 'Administrator'}</b>
                   <span>{session.admin.email}</span>
                 </div>
-                <button className="side__logout" onClick={logout} aria-label="Sign out" title="Sign out" data-testid="admin-logout">
+                <button type="button" className="side__logout" onClick={logout} aria-label="Sign out" title="Sign out" data-testid="admin-logout">
                   <Icon name="logout" size={16} />
                 </button>
               </div>
@@ -136,7 +136,7 @@ export function Shell({ children }: { children: ReactNode }) {
           </aside>
           <div className="main">
             <header className="topbar">
-              <button className="btn btn--ghost btn--icon btn--sm topbar__menu" onClick={() => setOpen((o) => !o)} aria-label="Menu">
+              <button type="button" className="btn btn--ghost btn--icon btn--sm topbar__menu" onClick={() => setOpen((o) => !o)} aria-label="Menu">
                 <Icon name="menu" size={16} />
               </button>
               <div className="topbar__crumbs">

@@ -44,7 +44,7 @@ export default function OrdersPage() {
           </div>
           <div className="seg" role="group" aria-label="Filter by status">
             {FILTERS.filter((f) => f === 'ALL' || ORDER_STATUSES.includes(f)).map((f) => (
-              <button key={f} aria-pressed={status === f} onClick={() => setStatus(f)}>
+              <button type="button" key={f} aria-pressed={status === f} onClick={() => setStatus(f)}>
                 {f === 'ALL' ? 'All' : ORDER_STATUS_LABEL[f]}
               </button>
             ))}

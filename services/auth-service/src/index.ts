@@ -10,7 +10,7 @@ const app = createApp({
   users: prismaUserRepository(prisma),
   jwtSecret: requiredEnv('JWT_SECRET'),
   internalToken,
-  notifyWelcome: httpWelcomeNotifier(process.env.NOTIFICATION_SERVICE_URL ?? 'http://notification-service', internalToken),
+  notifyWelcome: httpWelcomeNotifier(requiredEnv('NOTIFICATION_SERVICE_URL'), internalToken),
 });
 
 start(app, Number(process.env.PORT ?? 3001), () => prisma.$disconnect());

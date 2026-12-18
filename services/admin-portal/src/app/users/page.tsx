@@ -50,7 +50,7 @@ export default function UsersPage() {
           </div>
           <div className="seg" role="group" aria-label="Filter by role">
             {(['ALL', 'CUSTOMER', 'ADMIN'] as const).map((r) => (
-              <button key={r} aria-pressed={role === r} onClick={() => setRole(r)}>
+              <button type="button" key={r} aria-pressed={role === r} onClick={() => setRole(r)}>
                 {r === 'ALL' ? 'Everyone' : r === 'ADMIN' ? 'Admins' : 'Customers'}
               </button>
             ))}

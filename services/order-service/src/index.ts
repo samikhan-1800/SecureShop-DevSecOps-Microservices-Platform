@@ -10,10 +10,10 @@ const app = createApp({
   orders: prismaOrderRepository(prisma),
   internalToken,
   downstream: httpDownstream({
-    cartUrl: process.env.CART_SERVICE_URL ?? 'http://cart-service',
-    paymentUrl: process.env.PAYMENT_SERVICE_URL ?? 'http://payment-service',
-    productUrl: process.env.PRODUCT_SERVICE_URL ?? 'http://product-service',
-    notificationUrl: process.env.NOTIFICATION_SERVICE_URL ?? 'http://notification-service',
+    cartUrl: requiredEnv('CART_SERVICE_URL'),
+    paymentUrl: requiredEnv('PAYMENT_SERVICE_URL'),
+    productUrl: requiredEnv('PRODUCT_SERVICE_URL'),
+    notificationUrl: requiredEnv('NOTIFICATION_SERVICE_URL'),
     internalToken,
   }),
 });
