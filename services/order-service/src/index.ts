@@ -12,6 +12,7 @@ const app = createApp({
   downstream: httpDownstream({
     cartUrl: process.env.CART_SERVICE_URL ?? 'http://cart-service',
     paymentUrl: process.env.PAYMENT_SERVICE_URL ?? 'http://payment-service',
+    productUrl: process.env.PRODUCT_SERVICE_URL ?? 'http://product-service',
     notificationUrl: process.env.NOTIFICATION_SERVICE_URL ?? 'http://notification-service',
     internalToken,
   }),

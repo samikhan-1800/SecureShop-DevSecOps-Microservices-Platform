@@ -1,5 +1,6 @@
 # -----------------------------------------------------------------------------
-# Compute: the three kubeadm nodes + the ingress Elastic IP.
+# Compute: the kubeadm nodes (control plane, workers and a dedicated admin
+# node) + one Elastic IP per public entry point (storefront / admin portal).
 # The tooling host is adopted (looked up), not created - see root main.tf.
 # -----------------------------------------------------------------------------
 
@@ -10,6 +11,7 @@ variable "instance_profile" { type = string }
 variable "control_plane_instance_type" { type = string }
 variable "worker_instance_type" { type = string }
 variable "worker_count" { type = number }
+variable "admin_instance_type" { type = string }
 variable "volume_size_gb" { type = number }
 
 # Always the current Canonical Ubuntu 24.04 LTS image for the region.
@@ -41,6 +43,15 @@ locals {
         role          = "worker"
         instance_type = var.worker_instance_type
         subnet_id     = var.subnet_ids[i % length(var.subnet_ids)]
+      }
+    },
+    {
+      # Isolated back-office node: tainted so only admin-service/admin-portal
+      # (which tolerate it) run here, with its own public IP and ingress.
+      "admin" = {
+        role          = "admin"
+        instance_type = var.admin_instance_type
+        subnet_id     = var.subnet_ids[length(var.subnet_ids) - 1]
       }
     }
   )
@@ -92,6 +103,15 @@ resource "aws_eip" "ingress" {
   tags     = { Name = "${var.project}-ingress" }
 }
 
+# Separate public address for the admin portal: a different instance, a
+# different IP and its own ingress controller - nothing admin-related is
+# reachable through the storefront address.
+resource "aws_eip" "admin" {
+  domain   = "vpc"
+  instance = aws_instance.node["admin"].id
+  tags     = { Name = "${var.project}-admin-ingress" }
+}
+
 output "ssh_private_key" {
   value     = tls_private_key.cluster.private_key_openssh
   sensitive = true
@@ -109,6 +129,17 @@ output "workers" {
     for k, v in aws_instance.node : k => { id = v.id, private_ip = v.private_ip }
     if local.nodes[k].role == "worker"
   }
+}
+
+output "admin" {
+  value = {
+    id         = aws_instance.node["admin"].id
+    private_ip = aws_instance.node["admin"].private_ip
+  }
+}
+
+output "admin_public_ip" {
+  value = aws_eip.admin.public_ip
 }
 
 output "node_ids" {

@@ -25,6 +25,18 @@
   register: label_out
   changed_when: "'labeled' in label_out.stdout and 'not labeled' not in label_out.stdout"
 
+- name: Reserve the admin node for back-office workloads (label + taint)
+  ansible.builtin.shell: |
+    set -euo pipefail
+    kubectl label node {{ hostvars[item].node_name }} secureshop.io/pool=admin node-role.kubernetes.io/admin= --overwrite
+    kubectl taint node {{ hostvars[item].node_name }} secureshop.io/pool=admin:NoSchedule --overwrite
+  args:
+    executable: /bin/bash
+  loop: "{{ groups['admin'] | default([]) }}"
+  environment:
+    KUBECONFIG: /etc/kubernetes/admin.conf
+  changed_when: true
+
 - name: Ship cluster manifests from the repo
   ansible.builtin.copy:
     src: "{{ repo_root }}/k8s/cluster/"
@@ -64,6 +76,18 @@
     --version {{ chart_versions.ingress_nginx }}
     -f /opt/secureshop/k8s-cluster/ingress-nginx-values.yaml
     --wait --timeout 10m
+  environment:
+    KUBECONFIG: /etc/kubernetes/admin.conf
+  changed_when: true
+
+- name: Admin Ingress Controller (hostNetwork on the admin node / admin Elastic IP)
+  ansible.builtin.command: >-
+    helm upgrade --install admin-ingress-nginx ingress-nginx/ingress-nginx
+    --namespace ingress-admin --create-namespace
+    --version {{ chart_versions.ingress_nginx }}
+    -f /opt/secureshop/k8s-cluster/admin-ingress-nginx-values.yaml
+    --wait --timeout 10m
+  when: groups['admin'] | default([]) | length > 0
   environment:
     KUBECONFIG: /etc/kubernetes/admin.conf
   changed_when: true

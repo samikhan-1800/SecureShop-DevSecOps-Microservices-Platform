@@ -58,6 +58,24 @@ export function requireUser(internalToken: string): RequestHandler[] {
   ];
 }
 
+/**
+ * requireUser + the "ADMIN" role the gateway copied from the verified JWT.
+ * The role header is stripped from internet traffic by the gateway, and only
+ * callers holding the internal token reach this check at all.
+ */
+export function requireAdmin(internalToken: string): RequestHandler[] {
+  return [
+    ...requireUser(internalToken),
+    (req: Request, res: Response, next: NextFunction) => {
+      if (req.get('x-user-role') !== 'ADMIN') {
+        res.status(403).json({ error: 'forbidden' });
+        return;
+      }
+      next();
+    },
+  ];
+}
+
 /** Headers for service-to-service calls (auth + request-id propagation). */
 export function internalHeaders(internalToken: string, req?: Request): Record<string, string> {
   const headers: Record<string, string> = {

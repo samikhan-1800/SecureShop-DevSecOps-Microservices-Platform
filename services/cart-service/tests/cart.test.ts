@@ -9,9 +9,22 @@ const P1: CatalogProduct = {
   priceCents: 1000,
   accent: '#000',
   category: 'Audio',
-  stock: 5,
+  stock: 50,
 };
 const P2: CatalogProduct = { ...P1, id: '0b8e4f1a-6c2d-4e9b-8f3a-000000000002', name: 'Pebble', priceCents: 250 };
+const SALE: CatalogProduct = {
+  ...P1,
+  id: '0b8e4f1a-6c2d-4e9b-8f3a-000000000003',
+  name: 'Sale lamp',
+  sku: 'WRK-LUM-01',
+  priceCents: 2000,
+  finalPriceCents: 1500,
+  discountPercent: 25,
+  available: true,
+  stock: 3,
+  imageUrl: '/api/products/x/image',
+};
+const GONE: CatalogProduct = { ...P1, id: '0b8e4f1a-6c2d-4e9b-8f3a-000000000004', name: 'Gone', available: false };
 
 function memoryStore(): CartStore & { healthy: boolean } {
   const carts = new Map<string, Record<string, number>>();
@@ -46,11 +59,11 @@ function setup() {
   const app = createApp({
     store,
     internalToken: INTERNAL,
-    catalog: { getMany: async (ids) => [P1, P2].filter((p) => ids.includes(p.id)) },
+    catalog: { getMany: async (ids) => [P1, P2, SALE, GONE].filter((p) => ids.includes(p.id)) },
   });
   const user = randomUUID();
   const as = <T extends request.Test>(t: T) => t.set('x-internal-token', INTERNAL).set('x-user-id', user);
-  return { app, store, as };
+  return { app, store, as, user };
 }
 
 describe('cart-service', () => {
@@ -107,5 +120,38 @@ describe('cart-service', () => {
     expect((await request(app).get('/health/ready')).status).toBe(200);
     store.healthy = false;
     expect((await request(app).get('/health/ready')).status).toBe(503);
+  });
+
+  it('applies catalogue discounts and reports savings', async () => {
+    const { app, as } = setup();
+    const res = await as(request(app).post('/cart/items')).send({ productId: SALE.id, quantity: 2 });
+    expect(res.body).toMatchObject({ subtotalCents: 4000, discountCents: 1000, totalCents: 3000, allAvailable: true });
+    expect(res.body.items[0]).toMatchObject({
+      sku: 'WRK-LUM-01',
+      unitPriceCents: 1500,
+      originalUnitPriceCents: 2000,
+      discountPercent: 25,
+      imageUrl: '/api/products/x/image',
+      available: true,
+    });
+  });
+
+  it('refuses unavailable products and quantities above stock', async () => {
+    const { app, as, store, user } = setup();
+    const gone = await as(request(app).post('/cart/items')).send({ productId: GONE.id });
+    expect(gone.status).toBe(409);
+    expect(gone.body.error).toBe('product_unavailable');
+
+    await as(request(app).post('/cart/items')).send({ productId: SALE.id, quantity: 3 });
+    const more = await as(request(app).post('/cart/items')).send({ productId: SALE.id });
+    expect(more.body).toMatchObject({ error: 'insufficient_stock', details: { available: 3 } });
+    expect((await as(request(app).put(`/cart/items/${SALE.id}`)).send({ quantity: 5 })).status).toBe(409);
+    expect((await as(request(app).put(`/cart/items/${randomUUID()}`)).send({ quantity: 1 })).status).toBe(404);
+
+    // A product that became unavailable after it was added is flagged, not dropped.
+    await store.set(user, GONE.id, 1);
+    const cart = await as(request(app).get('/cart'));
+    expect(cart.body.allAvailable).toBe(false);
+    expect(cart.body.items.find((i: { productId: string }) => i.productId === GONE.id).available).toBe(false);
   });
 });

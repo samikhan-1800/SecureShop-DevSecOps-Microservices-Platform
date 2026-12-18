@@ -28,8 +28,8 @@
   roles:
     - k8s_control_plane
 
-- name: Join worker nodes
-  hosts: workers
+- name: Join worker nodes and the dedicated admin node
+  hosts: workers:admin
   become: true
   roles:
     - k8s_worker

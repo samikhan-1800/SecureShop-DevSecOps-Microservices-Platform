@@ -35,6 +35,10 @@ jenkins:
             value: "http://{{ cluster_ingress_ip }}"
           - key: TOOLING_URL
             value: "http://{{ tooling_public_ip }}"
+          - key: ADMIN_URL
+            value: "{{ ('http://' ~ admin_ingress_ip) if admin_ingress_ip is defined else '' }}"
+          - key: MEDIA_BUCKET
+            value: "{{ media_bucket | default('') }}"
           - key: SNS_TOPIC_ARN
             value: "{{ sns_topic_arn }}"
           - key: AWS_REGION

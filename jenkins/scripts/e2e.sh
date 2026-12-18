@@ -17,7 +17,7 @@ done
 
 docker run --rm --ipc=host \
   --user "$(id -u):$(id -g)" \
-  -e HOME=/tmp -e CI=true -e BASE_URL="$BASE_URL" \
+  -e HOME=/tmp -e CI=true -e BASE_URL="$BASE_URL" -e ADMIN_URL="${ADMIN_URL:-}" \
   -e npm_config_cache=/npm-cache \
   -v "$HOME/.npm-cache:/npm-cache" \
   -v "$E2E_DIR:$E2E_DIR" -w "$E2E_DIR" \

@@ -18,9 +18,16 @@ model Product {
   category    String
   stock       Int      @default(0)
   accent      String   @default("#d9482b")
-  rating      Float    @default(4.5)
-  createdAt   DateTime @default(now()) @map("created_at")
+  rating          Float    @default(4.5)
+  /// ACTIVE | OUT_OF_STOCK | ARCHIVED (archived products are hidden from the shop)
+  status          String   @default("ACTIVE")
+  discountPercent Int      @default(0) @map("discount_percent")
+  /// S3 object key of the uploaded product photo (null = bundled photo / illustration)
+  imageKey        String?  @map("image_key")
+  createdAt       DateTime @default(now()) @map("created_at")
+  updatedAt       DateTime @default(now()) @updatedAt @map("updated_at")
 
   @@index([category])
+  @@index([status])
   @@map("products")
 }

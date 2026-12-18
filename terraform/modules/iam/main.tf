@@ -15,6 +15,7 @@ variable "account_id" { type = string }
 variable "bootstrap_principal_arn" { type = string }
 variable "secret_arn" { type = string }
 variable "sns_topic_arn" { type = string }
+variable "media_bucket_arn" { type = string }
 
 data "aws_iam_policy_document" "ec2_assume" {
   statement {
@@ -48,6 +49,43 @@ resource "aws_iam_role_policy" "node_sns" {
       Action   = ["sns:Publish"]
       Resource = var.sns_topic_arn
     }]
+  })
+}
+
+# product-service: read/write product images (and nothing else) in the media bucket.
+resource "aws_iam_role_policy" "node_media" {
+  name = "product-media"
+  role = aws_iam_role.node.id
+  policy = jsonencode({
+    Version = "2012-10-17"
+    Statement = [{
+      Effect   = "Allow"
+      Action   = ["s3:GetObject", "s3:PutObject"]
+      Resource = "${var.media_bucket_arn}/products/*"
+    }]
+  })
+}
+
+# notification-service: transactional e-mail to customers through Amazon SES
+# (SNS can only fan out to fixed subscribers, not to "the customer who ordered").
+#trivy:ignore:AWS-0057 SES account-level calls (GetAccount, ListEmailIdentities) do not support resource-level permissions; sending is limited to this account's identities.
+resource "aws_iam_role_policy" "node_ses" {
+  name = "send-email"
+  role = aws_iam_role.node.id
+  policy = jsonencode({
+    Version = "2012-10-17"
+    Statement = [
+      {
+        Effect   = "Allow"
+        Action   = ["ses:SendEmail", "ses:SendRawEmail"]
+        Resource = "arn:aws:ses:${var.region}:${var.account_id}:*"
+      },
+      {
+        Effect   = "Allow"
+        Action   = ["ses:GetAccount", "ses:ListEmailIdentities", "ses:GetEmailIdentity", "ses:CreateEmailIdentity"]
+        Resource = "*"
+      },
+    ]
   })
 }
 

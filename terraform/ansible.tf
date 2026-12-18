@@ -35,6 +35,7 @@ resource "local_file" "inventory" {
   content = templatefile("${path.module}/templates/hosts.ini.tftpl", {
     control_plane_ip = module.compute.control_plane.private_ip
     workers          = module.compute.workers
+    admin_ip         = module.compute.admin.private_ip
     ssh_key          = local.ssh_key
   })
 }
@@ -50,7 +51,9 @@ resource "local_file" "ansible_vars" {
     tooling_public_ip        = data.aws_eip.tooling.public_ip
     control_plane_private_ip = module.compute.control_plane.private_ip
     cluster_ingress_ip       = module.compute.ingress_public_ip
-    expected_node_count      = 1 + var.worker_count
+    admin_ingress_ip         = module.compute.admin_public_ip
+    media_bucket             = aws_s3_bucket.media.bucket
+    expected_node_count      = 2 + var.worker_count
     secret_id                = module.secrets.secret_name
     tooling_runtime_role_arn = module.iam.tooling_runtime_role_arn
     sns_topic_arn            = aws_sns_topic.notifications.arn

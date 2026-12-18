@@ -74,6 +74,8 @@ spec:
                   key: INTERNAL_TOKEN
             - name: CART_SERVICE_URL
               value: "http://cart-service"
+            - name: PRODUCT_SERVICE_URL
+              value: "http://product-service"
             - name: PAYMENT_SERVICE_URL
               value: "http://payment-service"
             - name: NOTIFICATION_SERVICE_URL

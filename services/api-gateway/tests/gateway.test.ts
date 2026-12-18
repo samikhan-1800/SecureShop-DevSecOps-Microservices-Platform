@@ -23,6 +23,24 @@ function echoServer(opts: { healthy?: boolean } = {}): Promise<{ url: string; se
     }
     res.json({ user: { id: 'u1', email: req.body.email }, token: 'signed.jwt.token', expiresIn: 60 });
   });
+  app.get('/me', (req, res) => {
+    if (req.get('x-user-email') === 'gone@example.com') {
+      res.status(404).json({ error: 'user_not_found' });
+      return;
+    }
+    if (req.get('x-user-email') === 'fresh@example.com') {
+      res.json({ user: { id: req.get('x-user-id'), email: 'fresh@example.com', name: 'Fresh Name', role: 'CUSTOMER', phone: '+1 555' } });
+      return;
+    }
+    res.json({ method: req.method, url: req.originalUrl, headers: req.headers });
+  });
+  app.patch('/account/profile', (req, res) => {
+    if (!req.body.name) {
+      res.status(400).json({ error: 'validation_error' });
+      return;
+    }
+    res.json({ user: { name: req.body.name, role: req.get('x-user-role') }, token: 'renewed.jwt.token', expiresIn: 60 });
+  });
   app.use((req, res) => {
     res.json({ method: req.method, url: req.originalUrl, headers: req.headers });
   });
@@ -165,5 +183,54 @@ describe('api-gateway', () => {
   it('parses cookies', () => {
     expect(readCookie('a=1; ss_token=abc%3D; b=2', 'ss_token')).toBe('abc=');
     expect(readCookie(undefined, 'x')).toBeUndefined();
+  });
+
+  it('forwards the role and name, and serves a fresh profile', async () => {
+    const app = createApp(cfg);
+    const forwarded = await request(app)
+      .get('/api/orders')
+      .set('Cookie', `${COOKIE_NAME}=${token({ role: 'ADMIN', name: 'Zoë Ö' })}`)
+      .set('x-user-role', 'ADMIN');
+    expect(forwarded.body.headers['x-user-role']).toBe('ADMIN');
+    expect(forwarded.body.headers['x-user-name']).toBe(encodeURIComponent('Zoë Ö'));
+    const spoofed = await request(app).get('/api/products').set('x-user-role', 'ADMIN');
+    expect(spoofed.body.headers['x-user-role']).toBeUndefined();
+
+    const fresh = await request(app).get('/api/auth/me').set('Cookie', `${COOKIE_NAME}=${token({ email: 'fresh@example.com' })}`);
+    expect(fresh.body.user).toMatchObject({ name: 'Fresh Name', phone: '+1 555', role: 'CUSTOMER' });
+    const gone = await request(app).get('/api/auth/me').set('Cookie', `${COOKIE_NAME}=${token({ email: 'gone@example.com' })}`);
+    expect(gone.status).toBe(401);
+    const authDown = await request(createApp({ ...cfg, services: { ...cfg.services, auth: 'http://127.0.0.1:9' } }))
+      .get('/api/auth/me')
+      .set('Cookie', `${COOKIE_NAME}=${token({ name: 'Cached' })}`);
+    expect(authDown.body.user.name).toBe('Cached');
+  });
+
+  it('renews the session cookie after a profile update', async () => {
+    const app = createApp(cfg);
+    const t = token();
+    const ok = await request(app).patch('/api/account/profile').set('Cookie', `${COOKIE_NAME}=${t}`).send({ name: 'New Name' });
+    expect(ok.status).toBe(200);
+    expect(ok.body).toEqual({ user: { name: 'New Name', role: 'CUSTOMER' } });
+    expect(String(ok.headers['set-cookie'])).toContain(`${COOKIE_NAME}=renewed.jwt.token`);
+
+    const bad = await request(app).patch('/api/account/profile').set('Cookie', `${COOKIE_NAME}=${t}`).send({});
+    expect(bad.status).toBe(400);
+    expect(bad.headers['set-cookie']).toBeUndefined();
+    expect((await request(app).patch('/api/account/profile').send({ name: 'x' })).status).toBe(401);
+    const down = await request(createApp({ ...cfg, services: { ...cfg.services, auth: 'http://127.0.0.1:9' } }))
+      .patch('/api/account/profile')
+      .set('Cookie', `${COOKIE_NAME}=${t}`)
+      .send({ name: 'x' });
+    expect(down.status).toBe(503);
+  });
+
+  it('proxies account routes with identity and never serves the admin API', async () => {
+    const app = createApp(cfg);
+    const res = await request(app).get('/api/account/addresses').set('Cookie', `${COOKIE_NAME}=${token()}`);
+    expect(res.body.url).toBe('/account/addresses');
+    expect((await request(app).get('/api/account/addresses')).status).toBe(401);
+    const admin = await request(app).get('/api/admin/users').set('Cookie', `${COOKIE_NAME}=${token({ role: 'ADMIN' })}`);
+    expect(admin.status).toBe(404);
   });
 });

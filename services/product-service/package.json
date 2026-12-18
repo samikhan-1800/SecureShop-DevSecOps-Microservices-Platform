@@ -16,6 +16,7 @@
     "node": ">=24"
   },
   "dependencies": {
+    "@aws-sdk/client-s3": "^3.1194.0",
     "@prisma/client": "6.19.3",
     "express": "^5.3.0",
     "helmet": "^8.3.1",

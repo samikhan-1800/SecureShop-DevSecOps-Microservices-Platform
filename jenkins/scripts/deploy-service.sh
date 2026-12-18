@@ -12,6 +12,12 @@ NS="${SECURESHOP_NAMESPACE:-secureshop}"
 MANIFESTS="services/$SERVICE/k8s"
 SCRIPT_DIR="$(cd "$(dirname "$0")" && pwd)"
 
+# Product-image bucket: provided by JCasC, or derived from the account id in the
+# SNS topic ARN (Terraform names it <project>-media-<account id>).
+if [ -z "${MEDIA_BUCKET:-}" ] && [ -n "${SNS_TOPIC_ARN:-}" ]; then
+  MEDIA_BUCKET="secureshop-media-$(cut -d: -f5 <<<"$SNS_TOPIC_ARN")"
+fi
+
 mkdir -p .deploy
 kubectl -n "$NS" get deploy "$SERVICE" \
   -o jsonpath='{.metadata.annotations.deployment\.kubernetes\.io/revision}' \
@@ -25,6 +31,8 @@ for f in "$MANIFESTS"/*.yaml; do
     -e "s#__AWS_REGION__#${AWS_REGION:-us-east-1}#g" \
     -e "s#__TOOLING_URL__#${TOOLING_URL:-}#g" \
     -e "s#__CLUSTER_URL__#${CLUSTER_INGRESS_URL:-}#g" \
+    -e "s#__ADMIN_URL__#${ADMIN_URL:-}#g" \
+    -e "s#__MEDIA_BUCKET__#${MEDIA_BUCKET:-}#g" \
     -e "s#__GIT_SHA__#${GIT_SHA:-unknown}#g" \
     "$f"
   echo "---"

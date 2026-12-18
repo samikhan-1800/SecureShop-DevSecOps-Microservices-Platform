@@ -31,6 +31,7 @@ interface Claims {
   sub: string;
   email: string;
   name: string;
+  role: string;
 }
 
 export function readCookie(header: string | undefined, name: string): string | undefined {
@@ -51,7 +52,7 @@ export function createApp(cfg: GatewayConfig): Express {
 
   // Never trust identity / internal headers coming from the internet.
   app.use((req, _res, next) => {
-    for (const h of ['x-user-id', 'x-user-email', 'x-user-name', 'x-internal-token']) delete req.headers[h];
+    for (const h of ['x-user-id', 'x-user-email', 'x-user-name', 'x-user-role', 'x-internal-token']) delete req.headers[h];
     req.headers['x-request-id'] = String(req.id);
     next();
   });
@@ -111,7 +112,12 @@ export function createApp(cfg: GatewayConfig): Express {
         audience: JWT_AUDIENCE,
       }) as jwt.JwtPayload;
       if (typeof claims.sub !== 'string') return null;
-      return { sub: claims.sub, email: String(claims.email ?? ''), name: String(claims.name ?? '') };
+      return {
+        sub: claims.sub,
+        email: String(claims.email ?? ''),
+        name: String(claims.name ?? ''),
+        role: String(claims.role ?? 'CUSTOMER'),
+      };
     } catch {
       return null;
     }
@@ -126,9 +132,19 @@ export function createApp(cfg: GatewayConfig): Express {
     }
     req.headers['x-user-id'] = claims.sub;
     req.headers['x-user-email'] = claims.email;
+    // Header values must be ASCII: names are URI-encoded (order-service decodes).
+    req.headers['x-user-name'] = encodeURIComponent(claims.name);
+    req.headers['x-user-role'] = claims.role;
     req.headers['x-internal-token'] = cfg.internalToken;
     next();
   }
+
+  const identityHeaders = (req: Request, claims: Claims) => ({
+    ...internalHeaders(cfg.internalToken, req),
+    'x-user-id': claims.sub,
+    'x-user-email': claims.email,
+    'x-user-role': claims.role,
+  });
 
   // ---------------------------------------------------------------- health
   app.get('/health/live', (_req, res) => {
@@ -193,13 +209,54 @@ export function createApp(cfg: GatewayConfig): Express {
     res.status(204).end();
   });
 
-  app.get('/api/auth/me', (req, res) => {
+  /** Fresh profile from auth-service (role, phone...), falling back to the token claims. */
+  app.get('/api/auth/me', async (req, res) => {
     const claims = verify(req);
     if (!claims) {
       res.status(401).json({ error: 'authentication_required' });
       return;
     }
-    res.json({ user: { id: claims.sub, email: claims.email, name: claims.name } });
+    const fallback = { id: claims.sub, email: claims.email, name: claims.name, role: claims.role };
+    try {
+      const upstream = await fetch(`${cfg.services.auth}/me`, { headers: identityHeaders(req, claims), signal: AbortSignal.timeout(3000) });
+      if (upstream.status === 404) {
+        // The account no longer exists: end the session.
+        res.clearCookie(COOKIE_NAME, cookieOptions);
+        res.status(401).json({ error: 'authentication_required' });
+        return;
+      }
+      const body = (await upstream.json().catch(() => ({}))) as { user?: Record<string, unknown> };
+      res.json({ user: upstream.ok && body.user ? { ...fallback, ...body.user } : fallback });
+    } catch {
+      res.json({ user: fallback });
+    }
+  });
+
+  /** Profile updates return a new session so the name in the token stays current. */
+  app.patch('/api/account/profile', express.json({ limit: '8kb' }), async (req, res) => {
+    res.locals.routeLabel = '/api/account/profile';
+    const claims = verify(req);
+    if (!claims) {
+      res.status(401).json({ error: 'authentication_required' });
+      return;
+    }
+    let upstream: globalThis.Response;
+    try {
+      upstream = await fetch(`${cfg.services.auth}/account/profile`, {
+        method: 'PATCH',
+        headers: identityHeaders(req, claims),
+        body: JSON.stringify(req.body ?? {}),
+        signal: AbortSignal.timeout(5000),
+      });
+    } catch {
+      res.status(503).json({ error: 'auth_unavailable' });
+      return;
+    }
+    const body = (await upstream.json().catch(() => ({}))) as { token?: string; user?: unknown; expiresIn?: number };
+    if (upstream.ok && body.token) {
+      res.cookie(COOKIE_NAME, body.token, { ...cookieOptions, maxAge: (body.expiresIn ?? 7200) * 1000 });
+    }
+    res.status(upstream.status).json(upstream.ok ? { user: body.user } : body);
   });
 
   // ---------------------------------------------------------------- proxies
@@ -239,6 +296,15 @@ export function createApp(cfg: GatewayConfig): Express {
   app.use(proxy(cfg.services.cart, '/api/cart'));
   app.use('/api/orders', label('/api/orders'), authenticate);
   app.use(proxy(cfg.services.order, '/api/orders'));
+  // Own profile, password and saved addresses (auth-service).
+  app.use('/api/account', label('/api/account'), authenticate);
+  app.use(proxy(cfg.services.auth, '/api/account'));
+
+  // The admin API is NOT served here: it lives on the separate admin node
+  // (admin-service behind its own ingress and Elastic IP).
+  app.use('/api/admin', label('/api/admin'), (_req, res) => {
+    res.status(404).json({ error: 'not_found' });
+  });
 
   // Payments and notifications are internal-only: no public route.
   app.use((_req, res) => {

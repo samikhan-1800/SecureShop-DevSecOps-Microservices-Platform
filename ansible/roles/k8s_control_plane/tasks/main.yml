@@ -56,12 +56,12 @@
   register: registered_nodes
   changed_when: false
 
-- name: Create a short-lived join command (only if a worker still has to join)
+- name: Create a short-lived join command (only if a worker/admin node still has to join)
   ansible.builtin.command: kubeadm token create --print-join-command --ttl 30m
   register: join_cmd
   changed_when: true
   when: >-
-    groups['workers'] | map('extract', hostvars, 'node_name')
+    (groups['workers'] + groups['admin'] | default([])) | map('extract', hostvars, 'node_name')
     | map('regex_replace', '^', 'node/') | difference(registered_nodes.stdout_lines) | length > 0
 
 - name: Share the join command with the workers (never written to disk)

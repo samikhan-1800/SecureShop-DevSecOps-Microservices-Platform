@@ -1,0 +1,141 @@
+# admin-service - applied by Jenkins (jenkins/scripts/deploy-service.sh), which
+# substitutes __IMAGE__ / __GIT_SHA__ / __CLUSTER_URL__. Never applied by hand.
+#
+# Runs ONLY on the dedicated admin node (its own EC2 instance + Elastic IP,
+# created by Terraform, joined and tainted by Ansible). The node is tainted
+# secureshop.io/pool=admin:NoSchedule, so nothing else lands there, and this
+# Deployment selects it explicitly, so admin code never runs on the
+# storefront workers.
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: admin-service
+  labels:
+    app: admin-service
+    app.kubernetes.io/part-of: secureshop
+    secureshop.io/pool: admin
+spec:
+  replicas: 2
+  revisionHistoryLimit: 5
+  strategy:
+    type: RollingUpdate
+    rollingUpdate:
+      maxUnavailable: 0
+      maxSurge: 1
+  selector:
+    matchLabels:
+      app: admin-service
+  template:
+    metadata:
+      labels:
+        app: admin-service
+        app.kubernetes.io/part-of: secureshop
+        secureshop.io/pool: admin
+      annotations:
+        prometheus.io/scrape: "true"
+        prometheus.io/port: "8090"
+        secureshop/git-sha: "__GIT_SHA__"
+    spec:
+      automountServiceAccountToken: false
+      enableServiceLinks: false
+      terminationGracePeriodSeconds: 30
+      nodeSelector:
+        secureshop.io/pool: admin
+      tolerations:
+        - key: secureshop.io/pool
+          operator: Equal
+          value: admin
+          effect: NoSchedule
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 1000
+        runAsGroup: 1000
+        seccompProfile:
+          type: RuntimeDefault
+      containers:
+        - name: admin-service
+          image: __IMAGE__
+          imagePullPolicy: IfNotPresent
+          ports:
+            - name: http
+              containerPort: 8090
+          env:
+            - name: PORT
+              value: "8090"
+            - name: SERVICE_NAME
+              value: admin-service
+            - name: JWT_SECRET
+              valueFrom:
+                secretKeyRef:
+                  name: secureshop-app
+                  key: JWT_SECRET
+            - name: INTERNAL_TOKEN
+              valueFrom:
+                secretKeyRef:
+                  name: secureshop-app
+                  key: INTERNAL_TOKEN
+            - name: APP_VERSION
+              value: "__GIT_SHA__"
+            - name: STOREFRONT_URL
+              value: "__CLUSTER_URL__"
+            - name: COOKIE_SECURE
+              value: "false"
+          readinessProbe:
+            httpGet:
+              path: /health/ready
+              port: http
+            periodSeconds: 5
+            failureThreshold: 3
+          livenessProbe:
+            httpGet:
+              path: /health/live
+              port: http
+            initialDelaySeconds: 10
+            periodSeconds: 10
+          lifecycle:
+            preStop:
+              sleep:
+                seconds: 5
+          resources:
+            requests:
+              cpu: 50m
+              memory: 96Mi
+            limits:
+              cpu: 300m
+              memory: 256Mi
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities:
+              drop: [ALL]
+          volumeMounts:
+            - name: tmp
+              mountPath: /tmp
+      volumes:
+        - name: tmp
+          emptyDir:
+            sizeLimit: 64Mi
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: admin-service
+  labels:
+    app: admin-service
+spec:
+  selector:
+    app: admin-service
+  ports:
+    - name: http
+      port: 80
+      targetPort: http
+---
+apiVersion: policy/v1
+kind: PodDisruptionBudget
+metadata:
+  name: admin-service
+spec:
+  minAvailable: 1
+  selector:
+    matchLabels:
+      app: admin-service

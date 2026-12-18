@@ -46,3 +46,5 @@ services:
   - payment-service
   - notification-service
   - frontend
+  - admin-service
+  - admin-portal

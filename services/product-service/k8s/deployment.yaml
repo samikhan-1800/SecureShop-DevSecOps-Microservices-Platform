@@ -67,6 +67,16 @@ spec:
                 secretKeyRef:
                   name: secureshop-app
                   key: DATABASE_URL_CATALOG
+            - name: INTERNAL_TOKEN
+              valueFrom:
+                secretKeyRef:
+                  name: secureshop-app
+                  key: INTERNAL_TOKEN
+            # Private S3 bucket for admin-uploaded product photos (Terraform).
+            - name: MEDIA_BUCKET
+              value: "__MEDIA_BUCKET__"
+            - name: AWS_REGION
+              value: "__AWS_REGION__"
           readinessProbe:
             httpGet:
               path: /health/ready

@@ -10,29 +10,60 @@ datasource db {
 }
 
 model Order {
-  id            String      @id @db.Uuid
-  userId        String      @map("user_id") @db.Uuid
-  status        String
-  totalCents    Int         @map("total_cents")
-  paymentId     String?     @map("payment_id")
-  failureReason String?     @map("failure_reason")
-  createdAt     DateTime    @default(now()) @map("created_at")
-  updatedAt     DateTime    @updatedAt @map("updated_at")
-  items         OrderItem[]
+  id              String       @id @db.Uuid
+  userId          String       @map("user_id") @db.Uuid
+  /// PENDING | PAID | PAYMENT_FAILED | PROCESSING | SHIPPED | DELIVERED | CANCELLED | REFUNDED
+  status          String
+  totalCents      Int          @map("total_cents")
+  subtotalCents   Int          @default(0) @map("subtotal_cents")
+  discountCents   Int          @default(0) @map("discount_cents")
+  shippingCents   Int          @default(0) @map("shipping_cents")
+  paymentId       String?      @map("payment_id")
+  paymentLast4    String?      @map("payment_last4")
+  paymentBrand    String?      @map("payment_brand")
+  failureReason   String?      @map("failure_reason")
+  customerEmail   String       @default("") @map("customer_email")
+  customerName    String       @default("") @map("customer_name")
+  /// Snapshot of the delivery address at checkout (never changes afterwards).
+  shippingAddress Json?        @map("shipping_address")
+  trackingNumber  String?      @map("tracking_number")
+  createdAt       DateTime     @default(now()) @map("created_at")
+  updatedAt       DateTime     @updatedAt @map("updated_at")
+  items           OrderItem[]
+  events          OrderEvent[]
 
   @@index([userId, createdAt])
+  @@index([status, createdAt])
   @@map("orders")
 }
 
 model OrderItem {
-  id             String @id @default(uuid()) @db.Uuid
-  orderId        String @map("order_id") @db.Uuid
-  productId      String @map("product_id") @db.Uuid
-  name           String
-  unitPriceCents Int    @map("unit_price_cents")
-  quantity       Int
-  order          Order  @relation(fields: [orderId], references: [id], onDelete: Cascade)
+  id                     String @id @default(uuid()) @db.Uuid
+  orderId                String @map("order_id") @db.Uuid
+  productId              String @map("product_id") @db.Uuid
+  sku                    String @default("")
+  name                   String
+  unitPriceCents         Int    @map("unit_price_cents")
+  originalUnitPriceCents Int    @default(0) @map("original_unit_price_cents")
+  discountPercent        Int    @default(0) @map("discount_percent")
+  quantity               Int
+  order                  Order  @relation(fields: [orderId], references: [id], onDelete: Cascade)
 
   @@index([orderId])
   @@map("order_items")
+}
+
+/// Status history (the timeline customers and admins see).
+model OrderEvent {
+  id        String   @id @default(uuid()) @db.Uuid
+  orderId   String   @map("order_id") @db.Uuid
+  status    String
+  note      String?
+  /// system | customer | admin:<email>
+  actor     String
+  createdAt DateTime @default(now()) @map("created_at")
+  order     Order    @relation(fields: [orderId], references: [id], onDelete: Cascade)
+
+  @@index([orderId, createdAt])
+  @@map("order_events")
 }

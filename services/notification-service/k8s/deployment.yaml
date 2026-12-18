@@ -71,6 +71,21 @@ spec:
               value: "__SNS_TOPIC_ARN__"
             - name: AWS_REGION
               value: "__AWS_REGION__"
+            # Customer e-mail through Amazon SES (node instance role, no keys).
+            - name: EMAIL_PROVIDER
+              value: ses
+            - name: STOREFRONT_URL
+              value: "__CLUSTER_URL__"
+            # Shared delivery log (all replicas see the same history).
+            - name: REDIS_HOST
+              value: "redis"
+            - name: REDIS_PORT
+              value: "6379"
+            - name: REDIS_PASSWORD
+              valueFrom:
+                secretKeyRef:
+                  name: secureshop-app
+                  key: REDIS_PASSWORD
           readinessProbe:
             httpGet:
               path: /health/ready

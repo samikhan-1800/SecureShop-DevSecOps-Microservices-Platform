@@ -2,6 +2,19 @@ output "storefront_url" {
   value = "http://${module.compute.ingress_public_ip}/"
 }
 
+output "admin_url" {
+  description = "Admin portal - a separate node and Elastic IP from the storefront."
+  value       = "http://${module.compute.admin_public_ip}/"
+}
+
+output "admin_ingress_ip" {
+  value = module.compute.admin_public_ip
+}
+
+output "media_bucket" {
+  value = aws_s3_bucket.media.bucket
+}
+
 output "tooling_url" {
   value = "http://${data.aws_eip.tooling.public_ip}/"
 }

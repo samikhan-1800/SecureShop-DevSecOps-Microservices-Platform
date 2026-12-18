@@ -24,7 +24,16 @@ export interface CatalogProduct {
   accent: string;
   category: string;
   stock: number;
+  sku?: string;
+  /** Present once product-service serves discounts; falls back to priceCents. */
+  finalPriceCents?: number;
+  discountPercent?: number;
+  available?: boolean;
+  imageUrl?: string | null;
 }
+
+const unitPrice = (p: CatalogProduct) => p.finalPriceCents ?? p.priceCents;
+const isAvailable = (p: CatalogProduct) => p.available ?? p.stock > 0;
 
 export interface ProductCatalog {
   getMany(ids: string[], req?: Request): Promise<CatalogProduct[]>;
@@ -57,19 +66,36 @@ export function createApp(deps: { store: CartStore; catalog: ProductCatalog; int
       .filter((p) => raw[p.id] > 0)
       .map((p) => ({
         productId: p.id,
+        sku: p.sku ?? '',
         name: p.name,
         category: p.category,
         accent: p.accent,
-        unitPriceCents: p.priceCents,
+        imageUrl: p.imageUrl ?? null,
+        unitPriceCents: unitPrice(p),
+        originalUnitPriceCents: p.priceCents,
+        discountPercent: p.discountPercent ?? 0,
         quantity: raw[p.id],
-        lineTotalCents: p.priceCents * raw[p.id],
+        lineTotalCents: unitPrice(p) * raw[p.id],
+        available: isAvailable(p) && raw[p.id] <= p.stock,
+        stock: p.stock,
       }))
       .sort((a, b) => a.name.localeCompare(b.name));
+    const subtotalCents = items.reduce((n, i) => n + i.originalUnitPriceCents * i.quantity, 0);
+    const totalCents = items.reduce((n, i) => n + i.lineTotalCents, 0);
     return {
       items,
       itemCount: items.reduce((n, i) => n + i.quantity, 0),
-      totalCents: items.reduce((n, i) => n + i.lineTotalCents, 0),
+      subtotalCents,
+      discountCents: subtotalCents - totalCents,
+      totalCents,
+      allAvailable: items.every((i) => i.available),
     };
+  }
+
+  async function product(productId: string, req: Request): Promise<CatalogProduct> {
+    const [found] = await deps.catalog.getMany([productId], req);
+    if (!found) throw new HttpError(404, 'product_not_found');
+    return found;
   }
 
   app.get('/health/live', (_req, res) => {
@@ -93,8 +119,10 @@ export function createApp(deps: { store: CartStore; catalog: ProductCatalog; int
 
   app.post('/cart/items', ...user, async (req, res) => {
     const body = addSchema.parse(req.body);
-    const [product] = await deps.catalog.getMany([body.productId], req);
-    if (!product) throw new HttpError(404, 'product_not_found');
+    const found = await product(body.productId, req);
+    if (!isAvailable(found)) throw new HttpError(409, 'product_unavailable');
+    const inCart = (await deps.store.get(res.locals.userId as string))[body.productId] ?? 0;
+    if (inCart + body.quantity > found.stock) throw new HttpError(409, 'insufficient_stock', { available: found.stock });
     await deps.store.add(res.locals.userId as string, body.productId, body.quantity);
     itemsAdded.inc(body.quantity);
     res.status(201).json(await view(res.locals.userId as string, req));
@@ -104,6 +132,10 @@ export function createApp(deps: { store: CartStore; catalog: ProductCatalog; int
     const productId = String(req.params.productId);
     if (!isUuid(productId)) throw new HttpError(404, 'item_not_found');
     const { quantity } = setSchema.parse(req.body);
+    if (quantity > 0) {
+      const found = await product(productId, req);
+      if (quantity > found.stock) throw new HttpError(409, 'insufficient_stock', { available: found.stock });
+    }
     if (quantity === 0) await deps.store.remove(res.locals.userId as string, productId);
     else await deps.store.set(res.locals.userId as string, productId, quantity);
     res.json(await view(res.locals.userId as string, req));

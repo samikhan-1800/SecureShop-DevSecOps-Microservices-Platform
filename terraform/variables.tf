@@ -25,6 +25,18 @@ variable "control_plane_instance_type" {
   default     = "t3.small"
 }
 
+variable "admin_instance_type" {
+  description = "Dedicated admin node (admin-service + admin-portal + its own ingress controller)."
+  type        = string
+  default     = "t3.small"
+}
+
+variable "media_bucket_name" {
+  description = "Override for the product-image bucket. Empty = <project>-media-<account id>."
+  type        = string
+  default     = ""
+}
+
 variable "worker_instance_type" {
   description = "Worker node size. t3.small gives 2 GiB per worker, enough for 2 replicas of every service plus agents."
   type        = string

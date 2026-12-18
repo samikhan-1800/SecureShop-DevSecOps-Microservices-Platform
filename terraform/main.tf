@@ -77,6 +77,70 @@ resource "aws_sns_topic_subscription" "email" {
   endpoint  = var.notification_email
 }
 
+# --- Product media ------------------------------------------------------------------
+# Images uploaded from the admin portal. Private bucket: product-service streams
+# objects to shoppers (GET /api/products/:id/image) using the node role, so the
+# bucket never needs public access.
+
+locals {
+  media_bucket = var.media_bucket_name != "" ? var.media_bucket_name : "${var.project}-media-${local.account_id}"
+}
+
+#trivy:ignore:AWS-0089 Access logging would need a second bucket; access is already audited through CloudTrail data events if enabled.
+#trivy:ignore:AWS-0132 SSE-S3 (AES256) is used instead of a customer-managed KMS key to avoid KMS charges.
+resource "aws_s3_bucket" "media" {
+  bucket        = local.media_bucket
+  force_destroy = true
+}
+
+resource "aws_s3_bucket_public_access_block" "media" {
+  bucket                  = aws_s3_bucket.media.id
+  block_public_acls       = true
+  block_public_policy     = true
+  ignore_public_acls      = true
+  restrict_public_buckets = true
+}
+
+resource "aws_s3_bucket_ownership_controls" "media" {
+  bucket = aws_s3_bucket.media.id
+  rule {
+    object_ownership = "BucketOwnerEnforced"
+  }
+}
+
+#trivy:ignore:AWS-0132 See above: AWS-managed AES256 encryption.
+resource "aws_s3_bucket_server_side_encryption_configuration" "media" {
+  bucket = aws_s3_bucket.media.id
+  rule {
+    apply_server_side_encryption_by_default {
+      sse_algorithm = "AES256"
+    }
+  }
+}
+
+resource "aws_s3_bucket_versioning" "media" {
+  bucket = aws_s3_bucket.media.id
+  versioning_configuration {
+    status = "Enabled"
+  }
+}
+
+resource "aws_s3_bucket_policy" "media_tls_only" {
+  bucket = aws_s3_bucket.media.id
+  policy = jsonencode({
+    Version = "2012-10-17"
+    Statement = [{
+      Sid       = "DenyInsecureTransport"
+      Effect    = "Deny"
+      Principal = "*"
+      Action    = "s3:*"
+      Resource  = [aws_s3_bucket.media.arn, "${aws_s3_bucket.media.arn}/*"]
+      Condition = { Bool = { "aws:SecureTransport" = "false" } }
+    }]
+  })
+  depends_on = [aws_s3_bucket_public_access_block.media]
+}
+
 module "rds" {
   source               = "./modules/rds"
   project              = var.project
@@ -109,6 +173,7 @@ module "iam" {
   bootstrap_principal_arn = data.aws_iam_session_context.current.issuer_arn
   secret_arn              = module.secrets.secret_arn
   sns_topic_arn           = aws_sns_topic.notifications.arn
+  media_bucket_arn        = aws_s3_bucket.media.arn
 }
 
 module "compute" {
@@ -120,6 +185,7 @@ module "compute" {
   control_plane_instance_type = var.control_plane_instance_type
   worker_instance_type        = var.worker_instance_type
   worker_count                = var.worker_count
+  admin_instance_type         = var.admin_instance_type
   volume_size_gb              = var.node_volume_size_gb
 }
 
