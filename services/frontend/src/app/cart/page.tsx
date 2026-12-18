@@ -4,18 +4,21 @@ import Link from 'next/link';
 import { useCallback, useEffect, useState } from 'react';
 import { EmptyState } from '@/components/EmptyState';
 import { Assurance, CheckoutSteps } from '@/components/CheckoutBits';
+import { ErrorCard, ListSkeleton } from '@/components/Feedback';
 import { Icon } from '@/components/Icon';
 import { ProductArt } from '@/components/ProductArt';
 import { useShop } from '@/components/Providers';
-import { api } from '@/lib/api';
-import { formatPrice, pluralize } from '@/lib/format';
+import { api, ApiError } from '@/lib/api';
+import { errorMessage, formatPrice, pluralize } from '@/lib/format';
 import { productImage } from '@/lib/productImages';
 import type { Cart } from '@/lib/types';
 
 export default function CartPage() {
-  const { user, sessionLoaded, setCartCount } = useShop();
+  const { user, sessionLoaded, setCartCount, toast } = useShop();
   const [cart, setCart] = useState<Cart | null>(null);
-  const [error, setError] = useState(false);
+  const [error, setError] = useState<unknown>(null);
+  const [pending, setPending] = useState<string | null>(null);
+  const [attempt, setAttempt] = useState(0);
 
   const apply = useCallback(
     (c: Cart) => {
@@ -27,11 +30,24 @@ export default function CartPage() {
 
   useEffect(() => {
     if (!sessionLoaded || !user) return;
+    setError(null);
     api
       .cart()
       .then(apply)
-      .catch(() => setError(true));
-  }, [sessionLoaded, user, apply]);
+      .catch(setError);
+  }, [sessionLoaded, user, apply, attempt]);
+
+  /** Every cart mutation: line spinner, friendly error, never an unhandled rejection. */
+  const mutate = async (productId: string, run: () => Promise<Cart>) => {
+    setPending(productId);
+    try {
+      apply(await run());
+    } catch (err) {
+      toast(err instanceof ApiError ? errorMessage(err.code) : 'Could not update your cart - please try again');
+    } finally {
+      setPending(null);
+    }
+  };
 
   if (sessionLoaded && !user) {
     return (
@@ -45,13 +61,8 @@ export default function CartPage() {
       </EmptyState>
     );
   }
-  if (error)
-    return (
-      <div className="ss-alert">
-        <Icon name="activity" size={18} /> Your cart is temporarily unavailable. Please try again shortly.
-      </div>
-    );
-  if (!cart) return <div className="ss-skeleton" />;
+  if (error && !cart) return <ErrorCard error={error} title="Your cart is temporarily unavailable" onRetry={() => setAttempt((a) => a + 1)} />;
+  if (!cart) return <ListSkeleton rows={2} />;
 
   if (cart.items.length === 0) {
     return (
@@ -65,6 +76,10 @@ export default function CartPage() {
       </EmptyState>
     );
   }
+
+  const subtotal = cart.subtotalCents ?? cart.totalCents;
+  const discount = cart.discountCents ?? 0;
+  const blocked = cart.allAvailable === false;
 
   return (
     <>
@@ -82,49 +97,80 @@ export default function CartPage() {
       </div>
       <div className="ss-two-col">
         <section className="ss-card ss-card--pad" data-testid="cart-items">
-          {cart.items.map((item) => (
-            <div key={item.productId} className="ss-line" data-testid="cart-line">
-              <ProductArt category={item.category} image={productImage(item)} alt="" />
-              <div>
-                <Link href={`/products/${item.productId}`} className="ss-product__name">
-                  {item.name}
-                </Link>
-                <div className="ss-subtle" style={{ fontSize: 13.5 }}>
-                  {item.category} · {formatPrice(item.unitPriceCents)} each
-                </div>
-                <div className="ss-row" style={{ marginTop: 10 }}>
-                  <div className="ss-stepper">
-                    <button type="button"
-                      aria-label={`Decrease ${item.name}`}
-                      onClick={async () => apply(await api.setQuantity(item.productId, item.quantity - 1))}
-                    >
-                      −
-                    </button>
-                    <span data-testid="line-qty">{item.quantity}</span>
-                    <button type="button"
-                      aria-label={`Increase ${item.name}`}
-                      disabled={item.quantity >= 10}
-                      onClick={async () => apply(await api.setQuantity(item.productId, item.quantity + 1))}
-                    >
-                      +
+          {blocked && (
+            <div className="ss-alert" style={{ marginBottom: 14 }} role="alert" data-testid="cart-unavailable">
+              <Icon name="alert" size={18} /> Some items are out of stock or no longer available. Remove them or lower the quantity to check out.
+            </div>
+          )}
+          {cart.items.map((item) => {
+            const onSale = (item.discountPercent ?? 0) > 0;
+            const unavailable = item.available === false;
+            const busy = pending === item.productId;
+            return (
+              <div key={item.productId} className={`ss-line${unavailable ? ' ss-line--unavailable' : ''}`} data-testid="cart-line" aria-busy={busy}>
+                <ProductArt category={item.category} image={productImage(item)} alt="" />
+                <div>
+                  <Link href={`/products/${item.productId}`} className="ss-product__name">
+                    {item.name}
+                  </Link>
+                  <div className="ss-subtle" style={{ fontSize: 13.5 }}>
+                    {item.category} · {formatPrice(item.unitPriceCents)} each
+                    {onSale && (
+                      <>
+                        {' '}
+                        <s>{formatPrice(item.originalUnitPriceCents ?? item.unitPriceCents)}</s> <span className="ss-sale-text">-{item.discountPercent}%</span>
+                      </>
+                    )}
+                  </div>
+                  {unavailable && (
+                    <div className="ss-line__warn">
+                      <Icon name="alert" size={14} />
+                      {item.stock && item.stock > 0 ? `Only ${item.stock} left - lower the quantity` : 'Out of stock'}
+                    </div>
+                  )}
+                  <div className="ss-row" style={{ marginTop: 10 }}>
+                    <div className="ss-stepper">
+                      <button
+                        type="button"
+                        aria-label={`Decrease ${item.name}`}
+                        disabled={busy}
+                        onClick={() => mutate(item.productId, () => api.setQuantity(item.productId, item.quantity - 1))}
+                      >
+                        −
+                      </button>
+                      <span data-testid="line-qty">{busy ? <Icon name="loader" size={14} className="ss-spin" /> : item.quantity}</span>
+                      <button
+                        type="button"
+                        aria-label={`Increase ${item.name}`}
+                        disabled={busy || item.quantity >= 10 || unavailable || (item.stock !== undefined && item.quantity >= item.stock)}
+                        onClick={() => mutate(item.productId, () => api.setQuantity(item.productId, item.quantity + 1))}
+                      >
+                        +
+                      </button>
+                    </div>
+                    <button type="button" className="ss-link-btn" disabled={busy} onClick={() => mutate(item.productId, () => api.removeItem(item.productId))}>
+                      Remove
                     </button>
                   </div>
-                  <button type="button" className="ss-link-btn" onClick={async () => apply(await api.removeItem(item.productId))}>
-                    Remove
-                  </button>
                 </div>
+                <span className="ss-line__total">{formatPrice(item.lineTotalCents)}</span>
               </div>
-              <span className="ss-line__total">{formatPrice(item.lineTotalCents)}</span>
-            </div>
-          ))}
+            );
+          })}
         </section>
 
         <aside className="ss-card ss-card--pad ss-summary">
           <h2 className="ss-h3">Order summary</h2>
           <div className="ss-summary__row">
             <span>Subtotal</span>
-            <span>{formatPrice(cart.totalCents)}</span>
+            <span>{formatPrice(subtotal)}</span>
           </div>
+          {discount > 0 && (
+            <div className="ss-summary__row ss-summary__row--save">
+              <span>Discounts</span>
+              <span>-{formatPrice(discount)}</span>
+            </div>
+          )}
           <div className="ss-summary__row">
             <span>Shipping</span>
             <span style={{ color: 'var(--ok-ink)', fontWeight: 600 }}>Free</span>
@@ -133,9 +179,15 @@ export default function CartPage() {
             <span>Total</span>
             <span data-testid="cart-total">{formatPrice(cart.totalCents)}</span>
           </div>
-          <Link href="/checkout" className="ss-btn ss-btn--primary ss-btn--lg ss-btn--block" style={{ marginTop: 6 }} data-testid="checkout">
-            <Icon name="lock" size={16} /> Secure checkout
-          </Link>
+          {blocked ? (
+            <button type="button" className="ss-btn ss-btn--primary ss-btn--lg ss-btn--block" style={{ marginTop: 6 }} disabled data-testid="checkout">
+              <Icon name="lock" size={16} /> Resolve unavailable items
+            </button>
+          ) : (
+            <Link href="/checkout" className="ss-btn ss-btn--primary ss-btn--lg ss-btn--block" style={{ marginTop: 6 }} data-testid="checkout">
+              <Icon name="lock" size={16} /> Secure checkout
+            </Link>
+          )}
           <Assurance />
         </aside>
       </div>

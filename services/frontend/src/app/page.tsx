@@ -4,17 +4,16 @@ import Link from 'next/link';
 import { useEffect, useMemo, useState } from 'react';
 import { EmptyState } from '@/components/EmptyState';
 import { Icon, type IconName } from '@/components/Icon';
+import { HeroShowcase } from '@/components/HeroShowcase';
 import { Lottie } from '@/components/Lottie';
 import { ProductCard } from '@/components/ProductCard';
 import { api } from '@/lib/api';
-import { categoryImage, productImage } from '@/lib/productImages';
+import { categoryImage } from '@/lib/productImages';
 import { pluralize } from '@/lib/format';
 import type { PlatformHealth, Product } from '@/lib/types';
 
-const HERO_SHOTS = ['aud-hal-01', 'wrk-key-01', 'wea-orb-01'];
-
 const TRUST: [string, string][] = [
-  ['8', 'independent microservices'],
+  ['10', 'independent microservices'],
   ['12', 'automated pipeline stages'],
   ['2×', 'replicas per service, across nodes'],
   ['100%', 'of images scanned before deploy'],
@@ -98,7 +97,7 @@ export default function CatalogPage() {
         <div className="ss-hero__copy">
           <span className="ss-pill">
             <span className={`ss-pill__dot ${health?.status === 'ok' ? '' : 'is-idle'}`} />
-            {health
+            {health && servicesTotal
               ? `${servicesUp}/${servicesTotal} services healthy${health.version ? ` · build ${health.version.slice(0, 7)}` : ''}`
               : 'Running on self-managed Kubernetes'}
           </span>
@@ -106,7 +105,7 @@ export default function CatalogPage() {
             Everyday tech, <span className="ss-accent-text">shipped securely.</span>
           </h1>
           <p className="ss-lead">
-            Audio, wearables and workspace essentials chosen to last. Every page is served by eight microservices on
+            Audio, wearables and workspace essentials chosen to last. Every page is served by ten microservices on
             Kubernetes, and every release is tested, scanned and deployed by an automated DevSecOps pipeline.
           </p>
           <div className="ss-hero__cta">
@@ -126,30 +125,8 @@ export default function CatalogPage() {
           </div>
         </div>
 
-        <div className="ss-hero__art" aria-hidden>
-          <div className="ss-bento">
-            {HERO_SHOTS.map((sku, i) => (
-              <figure key={sku} className={`ss-bento__tile ss-bento__tile--${i}`}>
-                <img src={productImage({ sku }) ?? ''} alt="" width={1200} height={900} loading="eager" decoding="async" />
-              </figure>
-            ))}
-          </div>
-          <div className="ss-hero__float ss-hero__float--a">
-            <Lottie name="shield" className="ss-hero__lottie" />
-            <div>
-              <strong>Image scan passed</strong>
-              <small>Trivy · 0 high / critical CVEs</small>
-            </div>
-          </div>
-          <div className="ss-hero__float ss-hero__float--b">
-            <span className="ss-hero__icon">
-              <Icon name="rocket" size={18} />
-            </span>
-            <div>
-              <strong>Rolling deploy complete</strong>
-              <small>0 downtime · auto-rollback armed</small>
-            </div>
-          </div>
+        <div className="ss-hero__art">
+          <HeroShowcase products={products} />
         </div>
       </section>
 

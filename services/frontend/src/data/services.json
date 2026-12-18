@@ -27,7 +27,7 @@
     "key": "auth",
     "icon": "lock",
     "tone": "ss-icon-tile--teal",
-    "role": "Sign-up and sign-in. Stores bcrypt password hashes and issues signed tokens.",
+    "role": "Accounts, roles (customer / admin), profiles and the address book. Stores bcrypt hashes and issues signed tokens.",
     "meta": [
       ":3001",
       "Postgres · auth",
@@ -39,11 +39,11 @@
     "key": "product",
     "icon": "package",
     "tone": "ss-icon-tile--teal",
-    "role": "The product catalogue: search, categories and the source of truth for prices and stock.",
+    "role": "The catalogue: search, categories, stock, product status and discounts. Product photos are stored in Amazon S3.",
     "meta": [
       ":3002",
       "Postgres · catalog",
-      "Prisma"
+      "Amazon S3"
     ]
   },
   {
@@ -51,7 +51,7 @@
     "key": "cart",
     "icon": "bag",
     "tone": "ss-icon-tile--amber",
-    "role": "Per-user baskets. Prices are re-read from product-service on every change.",
+    "role": "Per-user baskets. Prices, discounts and availability are re-read from product-service on every change.",
     "meta": [
       ":3003",
       "Redis",
@@ -63,7 +63,7 @@
     "key": "order",
     "icon": "list",
     "tone": "ss-icon-tile--amber",
-    "role": "Runs the checkout saga: snapshot the cart, persist the order, charge, clear the cart, notify.",
+    "role": "Checkout saga with delivery address, the fulfilment state machine (paid → shipped → delivered), stock reservation and PDF receipts.",
     "meta": [
       ":3004",
       "Postgres · orders",
@@ -87,11 +87,33 @@
     "key": "notification",
     "icon": "bell",
     "tone": "ss-icon-tile--teal",
-    "role": "Order confirmations published to Amazon SNS. Best-effort and never blocks checkout.",
+    "role": "Customer e-mail through Amazon SES on sign-up, order and every status change, plus ops alerts on SNS. Never blocks checkout.",
     "meta": [
       ":3006",
-      "Amazon SNS",
+      "Amazon SES",
       "HPA 2→3"
+    ]
+  },
+  {
+    "name": "admin-service",
+    "icon": "shield-check",
+    "tone": "ss-icon-tile--navy",
+    "role": "Admin API on the dedicated admin node: admin sign-in, ADMIN role checks on every call, audit log and dashboard fan-out.",
+    "meta": [
+      ":8090",
+      "admin node",
+      "own ingress"
+    ]
+  },
+  {
+    "name": "admin-portal",
+    "icon": "gauge",
+    "tone": "ss-icon-tile--navy",
+    "role": "Admin console UI (Next.js): orders, catalogue, discounts, customers and e-mail delivery. Separate Elastic IP.",
+    "meta": [
+      ":3000",
+      "Next.js 16",
+      "admin node"
     ]
   }
 ]

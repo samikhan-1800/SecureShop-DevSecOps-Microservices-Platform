@@ -72,9 +72,15 @@ export function Header() {
         {sessionLoaded &&
           (user ? (
             <div className="ss-row" style={{ gap: 10 }}>
-              <span className="ss-avatar" title={`${user.name} · ${user.email}`} data-testid="user-avatar">
-                {initials(user.name)}
-              </span>
+              <Link href="/account" className="ss-account-link" title={`${user.name} · ${user.email}`} aria-label="My account" data-testid="account-link">
+                <span className="ss-avatar" data-testid="user-avatar">
+                  {initials(user.name)}
+                </span>
+                <span className="ss-account-link__text ss-hide-sm">
+                  <small>Hello,</small>
+                  {user.name.split(' ')[0]}
+                </span>
+              </Link>
               <button type="button"
                 className="ss-btn ss-btn--ghost ss-btn--sm"
                 onClick={() => void logout()}

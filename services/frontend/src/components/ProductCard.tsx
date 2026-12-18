@@ -2,18 +2,20 @@
 
 import Link from 'next/link';
 import { useState, type CSSProperties } from 'react';
-import { formatPrice } from '@/lib/format';
+import { pricing } from '@/lib/format';
 import { productImage } from '@/lib/productImages';
 import type { Product } from '@/lib/types';
 import { Icon } from './Icon';
+import { Price } from './Price';
 import { ProductArt, Stars } from './ProductArt';
 import { useShop } from './Providers';
 
 export function ProductCard({ product, index = 0 }: { product: Product; index?: number }) {
   const { addToCart } = useShop();
   const [busy, setBusy] = useState(false);
-  const soldOut = product.stock === 0;
-  const lowStock = product.stock > 0 && product.stock <= 15;
+  const price = pricing(product);
+  const soldOut = !price.available;
+  const lowStock = !soldOut && product.stock <= 15;
 
   return (
     <article className="ss-product" data-testid="product-card" style={{ '--i': index } as CSSProperties}>
@@ -21,6 +23,7 @@ export function ProductCard({ product, index = 0 }: { product: Product; index?: 
         <ProductArt category={product.category} image={productImage(product)} alt={product.name} eager={index < 4}>
           <span className="ss-product__tags">
             <span className="ss-tag">{product.category}</span>
+            {price.onSale && !soldOut && <span className="ss-tag ss-tag--sale">-{price.discount}%</span>}
             {lowStock && <span className="ss-tag ss-tag--warm">Only {product.stock} left</span>}
             {soldOut && <span className="ss-tag ss-tag--muted">Sold out</span>}
           </span>
@@ -36,7 +39,7 @@ export function ProductCard({ product, index = 0 }: { product: Product; index?: 
         </Link>
         <p className="ss-product__desc">{product.description}</p>
         <div className="ss-product__foot">
-          <span className="ss-price">{formatPrice(product.priceCents)}</span>
+          <Price product={product} />
           <button
             type="button"
             className="ss-btn ss-btn--primary ss-btn--sm"

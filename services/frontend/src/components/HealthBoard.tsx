@@ -45,6 +45,8 @@ export function HealthBoard() {
         {SERVICES.map((svc) => {
           const s = svc.key ? health.services[svc.key] : undefined;
           const isUp = svc.key ? s?.status === 'up' : true;
+          // The admin services sit on the isolated admin node: the public gateway deliberately cannot see them.
+          const isolated = !svc.key && svc.name.startsWith('admin-');
           return (
             <article key={svc.name} className="ss-card ss-card--hover ss-svc" data-testid="service-card">
               <div className="ss-svc__top">
@@ -53,9 +55,15 @@ export function HealthBoard() {
                 </span>
                 <span className="ss-svc__name">{svc.name}</span>
                 <span className="ss-spacer" />
-                <span className={`ss-badge ${isUp ? 'ss-badge--ok' : 'ss-badge--bad'}`}>
-                  <span className="ss-dot" /> {isUp ? 'up' : 'down'}
-                </span>
+                {isolated ? (
+                  <span className="ss-badge ss-badge--primary" title="Runs on the separate admin node and IP">
+                    <Icon name="lock" size={12} /> admin node
+                  </span>
+                ) : (
+                  <span className={`ss-badge ${isUp ? 'ss-badge--ok' : 'ss-badge--bad'}`}>
+                    <span className="ss-dot" /> {isUp ? 'up' : 'down'}
+                  </span>
+                )}
               </div>
               <p>{svc.role}</p>
               <div className="ss-svc__meta">

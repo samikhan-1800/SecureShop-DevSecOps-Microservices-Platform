@@ -65,6 +65,8 @@ spec:
               value: "__TOOLING_URL__"
             - name: CLUSTER_URL
               value: "__CLUSTER_URL__"
+            - name: ADMIN_URL
+              value: "__ADMIN_URL__"
             - name: APP_VERSION
               value: "__GIT_SHA__"
           readinessProbe:

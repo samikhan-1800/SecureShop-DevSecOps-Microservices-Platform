@@ -76,3 +76,53 @@ describe('productImages', () => {
     expect(categoryImage('Garden')).toBeNull();
   });
 });
+
+describe('orders, pricing and addresses', () => {
+  // eslint-disable-next-line @typescript-eslint/no-require-imports
+  const f = require('../src/lib/format') as typeof import('../src/lib/format');
+
+  it('labels every order status and receipt numbers', () => {
+    expect(f.ORDER_STATUS_LABEL.PAID).toBe('Paid');
+    expect(f.ORDER_STATUS_LABEL.SHIPPED).toBe('Shipped');
+    expect(f.receiptNumber({ id: 'abcdef12-0000', createdAt: '2026-12-19T10:00:00Z' })).toBe('SS-20261219-ABCDEF12');
+    expect(f.formatDateTime('2026-12-19T10:00:00Z')).toMatch(/Dec 19, 2026/);
+  });
+
+  it('tracks fulfilment progress', () => {
+    expect(f.fulfilmentStep('PAID')).toBe(0);
+    expect(f.fulfilmentStep('DELIVERED')).toBe(3);
+    expect(f.fulfilmentStep('CANCELLED')).toBe(-1);
+    expect(f.CUSTOMER_CANCELLABLE).toContain('PROCESSING');
+  });
+
+  it('derives sale pricing with defaults for older replies', () => {
+    expect(f.pricing({ priceCents: 10000, stock: 5, discountPercent: 20, finalPriceCents: 8000, available: true, status: 'ACTIVE' })).toMatchObject({
+      final: 8000,
+      onSale: true,
+      savings: 2000,
+      available: true,
+    });
+    expect(f.pricing({ priceCents: 999, stock: 0 })).toMatchObject({ final: 999, onSale: false, available: false });
+    expect(f.pricing({ priceCents: 1000, stock: 3, discountPercent: 10 })).toMatchObject({ final: 900, available: true });
+    expect(f.pricing({ priceCents: 1000, stock: 3, status: 'OUT_OF_STOCK' }).available).toBe(false);
+  });
+
+  it('validates delivery addresses', () => {
+    const ok = { ...f.emptyAddress('Ada'), phone: '+1 555 0100', line1: '1 Main St', city: 'Springfield', state: 'IL', postalCode: '62701' };
+    expect(f.validateAddress(ok)).toEqual({});
+    const bad = f.validateAddress({ ...f.emptyAddress(), phone: 'x', label: '', line2: 'y'.repeat(130), city: 'c'.repeat(61) });
+    expect(Object.keys(bad).sort()).toEqual(['city', 'fullName', 'label', 'line1', 'line2', 'phone', 'postalCode', 'state']);
+    expect(f.addressLines({ ...ok, line2: null })).toEqual(['1 Main St', 'Springfield, IL 62701', 'United States']);
+  });
+
+  it('maps the new error codes', () => {
+    expect(f.errorMessage('items_unavailable')).toMatch(/no longer available/);
+    expect(f.errorMessage('wrong_password')).toMatch(/incorrect/);
+  });
+});
+
+describe('product photos', () => {
+  it('prefers the uploaded S3 photo', () => {
+    expect(productImage({ id: 'x', imageUrl: '/api/products/x/image?v=1' })).toBe('/api/products/x/image?v=1');
+  });
+});

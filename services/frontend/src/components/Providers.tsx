@@ -1,7 +1,8 @@
 'use client';
 
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
-import { api } from '@/lib/api';
+import { api, ApiError } from '@/lib/api';
+import { errorMessage } from '@/lib/format';
 import type { User } from '@/lib/types';
 import { Lottie } from './Lottie';
 
@@ -86,8 +87,12 @@ export function Providers({ children }: { children: ReactNode }) {
         setCartCount(cart.itemCount);
         toast(`${name} added to your cart`, 'cart-add');
         return true;
-      } catch {
-        toast('Could not add to cart - please try again');
+      } catch (err) {
+        if (err instanceof ApiError && err.status === 401) {
+          window.location.assign(`/login?next=${encodeURIComponent(window.location.pathname)}`);
+          return false;
+        }
+        toast(err instanceof ApiError && err.code !== 'upstream_unavailable' ? errorMessage(err.code) : 'Could not add to cart - please try again');
         return false;
       }
     },

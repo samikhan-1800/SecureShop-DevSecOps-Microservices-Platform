@@ -44,8 +44,8 @@ const K8S: { icon: IconName; title: string; body: string }[] = [
 ];
 
 const IAC: { icon: IconName; tool: string; body: string }[] = [
-  { icon: 'cloud', tool: 'Terraform', body: 'Builds the VPC, EC2 nodes, RDS, IAM, SNS, Secrets Manager and the power schedule. State lives in a versioned, encrypted S3 bucket with a DynamoDB lock.' },
-  { icon: 'terminal', tool: 'Ansible', body: 'Bootstraps kubeadm, ingress and monitoring agents, then Jenkins, SonarQube, the registry and Grafana.' },
+  { icon: 'cloud', tool: 'Terraform', body: 'Builds the VPC, EC2 nodes (plus a dedicated admin node with its own Elastic IP), RDS, the S3 media bucket, IAM for SES/S3/SNS, Secrets Manager and the power schedule. State lives in a versioned, encrypted S3 bucket with a DynamoDB lock.' },
+  { icon: 'terminal', tool: 'Ansible', body: 'Bootstraps kubeadm, joins and taints the admin node, installs both ingress controllers and the monitoring agents, then Jenkins, SonarQube, the registry and Grafana.' },
   { icon: 'git', tool: 'Jenkins', body: 'A multibranch job per service, all using one versioned shared-library pipeline.' },
   { icon: 'eye', tool: 'Observe', body: 'Prometheus, Loki and Grafana with alert rules for service and node outages, error rates, latency and disk space.' },
 ];
@@ -53,8 +53,9 @@ const IAC: { icon: IconName; tool: string; body: string }[] = [
 export default function ArchitecturePage() {
   const tooling = (process.env.TOOLING_URL ?? '').replace(/\/$/, '');
   const version = process.env.APP_VERSION ?? 'dev';
+  const adminUrl = /^https?:\/\/[^/]+/.test(process.env.ADMIN_URL ?? '') ? (process.env.ADMIN_URL as string).replace(/\/$/, '') : '';
   const tools: { name: string; path: string; desc: string; icon: IconName; brand: string }[] = [
-    { name: 'Jenkins', path: '/jenkins/', desc: 'Multibranch CI/CD pipelines for all 8 services', icon: 'git', brand: 'jenkins' },
+    { name: 'Jenkins', path: '/jenkins/', desc: 'Multibranch CI/CD pipelines for all 10 services', icon: 'git', brand: 'jenkins' },
     { name: 'SonarQube', path: '/sonarqube/', desc: 'Static analysis and the quality gate', icon: 'gauge', brand: 'sonar' },
     { name: 'Grafana', path: '/grafana/', desc: 'Service, cluster, RDS and log dashboards', icon: 'activity', brand: 'grafana' },
     { name: 'Prometheus', path: '/prometheus/', desc: 'Metrics, targets and alert rules', icon: 'zap', brand: 'prometheus' },
@@ -72,13 +73,13 @@ export default function ArchitecturePage() {
               From <span className="ss-gradient-text">git push</span> to production, automatically.
             </h1>
             <p className="ss-lead">
-              Eight microservices on a self-managed Kubernetes cluster, provisioned by Terraform, configured by Ansible and
+              Ten microservices on a self-managed Kubernetes cluster, provisioned by Terraform, configured by Ansible and
               shipped by Jenkins. Every change is tested, scanned and verified in a real browser before users see it. You are
               looking at build <span className="ss-kbd">{version.slice(0, 7)}</span>.
             </p>
             <div className="ss-arch-stats">
               <div>
-                <strong>8</strong>
+                <strong>10</strong>
                 <span>microservices</span>
               </div>
               <div>
@@ -86,7 +87,7 @@ export default function ArchitecturePage() {
                 <span>pipeline stages</span>
               </div>
               <div>
-                <strong>3</strong>
+                <strong>4</strong>
                 <span>Kubernetes nodes</span>
               </div>
               <div>
@@ -242,6 +243,21 @@ export default function ArchitecturePage() {
                   <span className="ss-tool__path">{t.path}</span>
                 </a>
               ))}
+              {adminUrl && (
+                <a className="ss-tool ss-tool--admin" href={`${adminUrl}/`} target="_blank" rel="noreferrer" data-testid="admin-link">
+                  <span className="ss-tool__head">
+                    <span className="ss-tool__logo">
+                      <Icon name="shield-check" size={20} />
+                    </span>
+                    <span className="ss-tool__go" aria-hidden>
+                      <Icon name="external" size={15} />
+                    </span>
+                  </span>
+                  <strong className="ss-tool__name">Admin console</strong>
+                  <span className="ss-tool__desc">Orders, catalogue, customers and e-mail, on its own node and IP</span>
+                  <span className="ss-tool__path">{adminUrl.replace(/^https?:\/\//, '')}</span>
+                </a>
+              )}
             </div>
           ) : (
             <p className="ss-muted">Tooling links appear once the platform is deployed.</p>

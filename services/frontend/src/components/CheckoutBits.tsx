@@ -1,10 +1,10 @@
 import { Icon } from './Icon';
 
 /** Progress indicator shared by the cart, checkout and confirmation views. */
-export function CheckoutSteps({ step }: { step: 1 | 2 | 3 }) {
-  const steps = ['Cart', 'Payment', 'Confirmation'];
+export function CheckoutSteps({ step }: { step: 1 | 2 | 3 | 4 }) {
+  const steps = ['Cart', 'Delivery', 'Payment', 'Confirmation'];
   return (
-    <div className="ss-steps" aria-label={`Checkout step ${step} of 3`}>
+    <div className="ss-steps" aria-label={`Checkout step ${step} of ${steps.length}`}>
       {steps.map((s, i) => (
         <span key={s} style={{ display: 'contents' }}>
           {i > 0 && <hr />}

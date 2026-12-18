@@ -80,8 +80,8 @@ export function ProductArt({
 }
 
 /** Small square photo for cart, checkout and order rows. */
-export function ProductThumb({ productId }: { productId: string }) {
-  const src = productImage({ productId });
+export function ProductThumb({ productId, imageUrl, sku }: { productId: string; imageUrl?: string | null; sku?: string }) {
+  const src = productImage({ productId, imageUrl, sku });
   return (
     <span className="ss-thumb" aria-hidden>
       {src && <img src={src} alt="" width={1200} height={900} loading="lazy" decoding="async" />}

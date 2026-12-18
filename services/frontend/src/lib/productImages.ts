@@ -33,8 +33,12 @@ function path(sku: string): string {
   return `/products/${sku}.webp`;
 }
 
-/** Image URL for a product, looked up by id first, then by SKU. Null when there is no photo. */
-export function productImage(ref: { id?: string; productId?: string; sku?: string }): string | null {
+/**
+ * Image URL for a product: the admin-uploaded photo (S3, via product-service)
+ * first, then the bundled photo by id, then by SKU. Null when there is none.
+ */
+export function productImage(ref: { id?: string; productId?: string; sku?: string; imageUrl?: string | null }): string | null {
+  if (ref.imageUrl) return ref.imageUrl;
   const id = ref.id ?? ref.productId;
   const byId = id ? SKU_BY_ID[id] : undefined;
   if (byId) return path(byId);
