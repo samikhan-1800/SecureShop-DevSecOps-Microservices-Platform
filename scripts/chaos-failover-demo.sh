@@ -23,7 +23,7 @@ set -euo pipefail
 NS="secureshop"
 NODE=""
 HOLD=30
-PROBE_URL="${CLUSTER_INGRESS_URL:+${CLUSTER_INGRESS_URL}/api/health}"
+PROBE_URL="${CLUSTER_INGRESS_URL:+${CLUSTER_INGRESS_URL%/}/api/health}"
 ASSUME_YES=false
 UNCORDON_ALL=false
 

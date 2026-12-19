@@ -14,6 +14,7 @@ set -uo pipefail
 NS="${SECURESHOP_NAMESPACE:-secureshop}"
 EXPECTED="${EXPECTED_NODE_COUNT:-3}"
 URL="${CLUSTER_INGRESS_URL:-}"
+URL="${URL%/}"   # the Terraform output ends in "/"; avoid "//api/health" (404)
 ALLOW_MISSING=false
 [[ "${1:-}" == "--allow-missing-services" ]] && ALLOW_MISSING=true
 
