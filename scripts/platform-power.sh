@@ -14,7 +14,9 @@ INCLUDE_TOOLING=false
 PROJECT="${PROJECT:-secureshop}"
 DB_ID="${PROJECT}-db"
 
-roles="k8s-control-plane,k8s-worker"
+# Every Kubernetes node (control plane, workers and the dedicated admin node)
+# carries a Role tag starting with k8s-, so new node types are picked up too.
+roles="k8s-*"
 $INCLUDE_TOOLING && roles="$roles,tooling"
 
 ids=$(aws ec2 describe-instances \
