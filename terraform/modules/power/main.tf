@@ -48,7 +48,7 @@ locals {
         Type = "Choice"
         Choices = [
           { Variable = "$.action", StringEquals = "start", Next = "StartPlatform" },
-          { Variable = "$.action", StringEquals = "stop", Next = "StopPlatform" },
+          { Variable = "$.action", StringEquals = "stop", Next = "SettleBeforeStop" },
           { Variable = "$.action", StringEquals = "db-guard", Next = "CheckToolingHost" },
         ]
         Default = "Done"
@@ -126,6 +126,12 @@ locals {
       }
 
       # ---------------------------------------------------------------- stop
+      # EventBridge delivers the "stopping" event before DescribeInstances
+      # reflects it: an immediate check can still read "running" and skip the
+      # nodes. Wait, then re-check (a quick restart in the meantime still
+      # reads running/pending and correctly cancels the stop).
+      SettleBeforeStop = { Type = "Wait", Seconds = 30, Next = "StopPlatform" }
+
       StopPlatform = {
         Type = "Parallel"
         Branches = [
