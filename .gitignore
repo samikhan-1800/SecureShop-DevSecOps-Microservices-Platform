@@ -51,3 +51,5 @@ venv/
 Thumbs.db
 .vscode/
 .idea/
+
+BUILD_GUIDELINES.md
